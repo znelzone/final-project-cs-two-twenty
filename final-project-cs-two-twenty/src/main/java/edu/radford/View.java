@@ -27,6 +27,8 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.BorderFactory;
 import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
+import javax.swing.Timer;
+import java.util.HashMap;
 
 /**
  * Swing GUI that shows up to 500 Roblox games in a table
@@ -34,18 +36,20 @@ import javax.swing.ListSelectionModel;
  * Displays the rank and name of game based on current players, total likes, or
  * like %
  * Button dedicated to Displaying info from highest to lowest or vise versa
+ * Clicking a game shows its details and a graph of its history on the right.
  * 
  * @author Ulises Royal, Bradly Patton, Peyton Slusser, Zackary Nelson
  * 
  * @version 11-29-2026
  * @since 10-24-2026
  */
-
+ 
 public class View implements ActionListener, PropertyChangeListener {
     // Options for num of games displayed and ways to sort games
     private static final int[] gameCounts = { 20, 50, 100, 500 };
     private static final String[] sortingHeaders = { "Current Players", "Likes", "Like %", "Visited" };
-
+    private static final String[] sortingNames = { "Player Count", "Likes", "Likes to Dislikes", "Visited" };
+ 
     private JFrame frame = new JFrame("Roblox Top Games");
     private DefaultTableModel model = new DefaultTableModel(new String[] { "Rank", "Name", "Current players" }, 0) {
         @Override
@@ -57,130 +61,157 @@ public class View implements ActionListener, PropertyChangeListener {
     private JButton orderButton = new JButton("Order: Highest to Lowest");
     private JTextField searchField = new JTextField(20);
     private JButton searchButton = new JButton("Search");
-    private JLabel status = new JLabel("Getting game data...");
-    private static final String[] sortingNames = { "Player Count", "Likes", "Likes to Dislikes", "Visited" };
+    private JLabel status = new JLabel("  Getting game data...");
     private JRadioButton[] sortButtons = new JRadioButton[sortingNames.length];
     private JRadioButton[] countButtons = new JRadioButton[gameCounts.length];
-    private SwingWorker<ArrayList<edu.radford.RobloxGame>, Void> worker;
-    private ArrayList<edu.radford.RobloxGame> allGames = new ArrayList<>();
-    private ArrayList<edu.radford.RobloxGame> games = new ArrayList<>();
-    private boolean descending = true;
-
-    //new fields
-    private JTextArea detailsArea = new JTextArea();
-    //the games in the same order as the table rows, so a clicked row maps to its game
-    private ArrayList<RobloxGame> rowGames = new ArrayList<RobloxGame>();
+ 
+    //background work: first the saved games load, then every game is updated
+    private SwingWorker<ArrayList<RobloxGame>, Void> worker;
+    private SwingWorker<Void, Void> updateWorker;
     private RobloxDataRetriever retriever;
-
+ 
+    //every game, the games currently in the table, and the games in the same order as the table rows
+    private ArrayList<RobloxGame> allGames = new ArrayList<>();
+    private ArrayList<RobloxGame> games = new ArrayList<>();
+    private ArrayList<RobloxGame> rowGames = new ArrayList<>();
+    private boolean descending = true;
+ 
+    //right side of the window: the clicked game's details and its history graph
+    private JTextArea detailsArea = new JTextArea();
+    private HistoricalGraphPanel graphPanel = new HistoricalGraphPanel();
+ 
     // ===================================================== CONSTRUCTOR =====================================================
-
+ 
     /**
      * Window shows while game data is loading
      */
     public View() {
-        
+ 
         orderButton.setEnabled(false);
         orderButton.addActionListener(this);
         searchButton.addActionListener(e -> searchGame());
         searchField.addActionListener(e -> searchGame());
+        //searching waits until the background update has finished
         searchButton.setEnabled(false);
         searchField.setEnabled(false);
         table.setFillsViewportHeight(true);
-        
-        //show the clicked game in the details window
+ 
+        //show the clicked game in the details window and the graph
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getSelectionModel().addListSelectionListener(e -> {
-            if(!e.getValueIsAdjusting()) {
+            if (!e.getValueIsAdjusting()) {
                 showSelectedGame();
             }
         });
-
-        // Rank / Name / Value sizes (narrower now tha the table shares the window)
+ 
+        // Rank / Name / Value sizes (narrower now that the table shares the window)
         table.getColumnModel().getColumn(0).setPreferredWidth(40);
         table.getColumnModel().getColumn(1).setPreferredWidth(250);
         table.getColumnModel().getColumn(2).setPreferredWidth(120);
-
-        //search bar: full width accross the top, left-aligned to line up with the option rows
+ 
+        //search bar: full width across the top, left-aligned to line up with the option rows
         JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         searchPanel.add(new JLabel("Search for a Game by Name:"));
         searchPanel.add(searchField);
         searchPanel.add(searchButton);
-
+ 
         //sorting options
         JPanel sortPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         sortPanel.add(new JLabel("Sort By:"));
         ButtonGroup sortGroup = new ButtonGroup();
-
-        for (int i = 0; i < sortingNames.length; i++){
+ 
+        for (int i = 0; i < sortingNames.length; i++) {
             sortButtons[i] = new JRadioButton(sortingNames[i], i == 0);
             sortButtons[i].setEnabled(false);
             sortButtons[i].addActionListener(this);
             sortGroup.add(sortButtons[i]);
             sortPanel.add(sortButtons[i]);
         }
-
+ 
         //Number of Games Displayed
         JPanel countPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         countPanel.add(new JLabel("Games Displayed"));
         ButtonGroup countGroup = new ButtonGroup();
-
-        for (int i = 0; i < gameCounts.length; i++){
+ 
+        for (int i = 0; i < gameCounts.length; i++) {
             countButtons[i] = new JRadioButton(String.valueOf(gameCounts[i]), i == 0);
             countButtons[i].setEnabled(false);
             countButtons[i].addActionListener(this);
             countGroup.add(countButtons[i]);
             countPanel.add(countButtons[i]);
         }
-
-        //order buttons (wrapped so it keeps its normal size instead of stretching)
+ 
+        //order button (wrapped so it keeps its normal size instead of stretching)
         JPanel orderPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         orderPanel.add(orderButton);
-
-        JPanel choicesPanel = new JPanel(new GridLayout(3,1));
+ 
+        JPanel choicesPanel = new JPanel(new GridLayout(3, 1));
         choicesPanel.add(sortPanel);
         choicesPanel.add(countPanel);
         choicesPanel.add(orderPanel);
-
-        //LEFT SIDE: Option buttons on top, table bellow
+ 
+        //LEFT SIDE: option buttons on top, table below
         JPanel leftPanel = new JPanel(new BorderLayout());
         leftPanel.add(choicesPanel, BorderLayout.NORTH);
         leftPanel.add(new JScrollPane(table), BorderLayout.CENTER);
-
-        // RIGHT SIDE: details window for individual game
-
+ 
+        //RIGHT SIDE, TOP: details of the clicked game
         detailsArea.setEditable(false);
         detailsArea.setLineWrap(true);
         detailsArea.setWrapStyleWord(true);
         detailsArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        detailsArea.setText("Select a game in the table to see its details and saved history:");
-        JScrollPane rightScroll = new JScrollPane(detailsArea);
-        rightScroll.setBorder(BorderFactory.createTitledBorder("Game Details"));
-
-        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightScroll);
-        splitPane.setResizeWeight(0.55);
+        detailsArea.setText("Select a game in the table to see its details and saved history.");
+        JScrollPane detailsScroll = new JScrollPane(detailsArea);
+        detailsScroll.setBorder(BorderFactory.createTitledBorder("Game Details"));
+ 
+        //RIGHT SIDE, BOTTOM: history graph with buttons that switch what is graphed
+        JButton playersButton = new JButton("Player Count");
+        JButton likesButton = new JButton("Likes");
+        playersButton.addActionListener(e -> graphPanel.setMetric(HistoricalGraphPanel.Metric.PLAYERS));
+        likesButton.addActionListener(e -> graphPanel.setMetric(HistoricalGraphPanel.Metric.LIKES));
+ 
+        JPanel metricPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        metricPanel.add(new JLabel("Graph:"));
+        metricPanel.add(playersButton);
+        metricPanel.add(likesButton);
+ 
+        JPanel graphContainer = new JPanel(new BorderLayout());
+        graphContainer.setBorder(BorderFactory.createTitledBorder("Game History"));
+        graphContainer.add(metricPanel, BorderLayout.NORTH);
+        graphContainer.add(graphPanel, BorderLayout.CENTER);
+ 
+        //the details sit above the graph; the divider between them can be dragged
+        JSplitPane rightSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, detailsScroll, graphContainer);
+        rightSplit.setResizeWeight(0.45);
+        rightSplit.setDividerLocation(300);
+ 
+        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightSplit);
+        splitPane.setResizeWeight(0.5);
         splitPane.setDividerLocation(600);
-
+ 
         frame.setLayout(new BorderLayout());
         frame.add(searchPanel, BorderLayout.NORTH);
         frame.add(splitPane, BorderLayout.CENTER);
         frame.add(status, BorderLayout.SOUTH);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(1150,600);
+        frame.setSize(1200, 800);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
-        
+ 
         loadGames();
     }
-
+ 
     // ===================================================== METHODS =============================================================
 
+ 
     /**
-     * Retrieves and sorts game data
+     * Retrieves and sorts the saved game data
      */
     private void loadGames() {
-        worker = new SwingWorker<ArrayList<RobloxGame>,Void>() {
-            @Override 
-            protected ArrayList<RobloxGame> doInBackground() throws Exception{
+        worker = new SwingWorker<ArrayList<RobloxGame>, Void>() {
+            @Override
+            protected ArrayList<RobloxGame> doInBackground() throws Exception {
+                //loads the saved collection
                 retriever = new RobloxDataRetriever();
                 FileSort sorter = new FileSort();
                 //sort by Player counter
@@ -190,7 +221,43 @@ public class View implements ActionListener, PropertyChangeListener {
         worker.addPropertyChangeListener(this);
         worker.execute();
     }
-
+ 
+    /**
+     * Updates every game in the background once the saved games are on screen.
+     * Searching is turned back on when the update finishes.
+     */
+    private void startUpdate() {
+        updateWorker = new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                retriever.updateAllGames();
+                return null;
+            }
+ 
+            @Override
+            protected void done() {
+                try {
+                    get();
+ 
+                    //show the updated game data
+                    allGames = new ArrayList<>();
+                    for (RobloxGame game : retriever.getCollection()) {
+                        allGames.add(game);
+                    }
+                    refreshTable();
+                    status.setText("All game data updated!");
+                } catch (InterruptedException | ExecutionException ex) {
+                    status.setText("Game update encountered an error.");
+                    JOptionPane.showMessageDialog(frame, "Error updating games: " + ex.getMessage());
+                } finally {
+                    searchButton.setEnabled(true);
+                    searchField.setEnabled(true);
+                }
+            }
+        };
+        updateWorker.execute();
+    }
+ 
     /**
      * Returns index of selected button in its group
      * 
@@ -205,7 +272,7 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         return 0;
     }
-
+ 
     /**
      * Turns buttons on or off
      * 
@@ -219,34 +286,40 @@ public class View implements ActionListener, PropertyChangeListener {
             b.setEnabled(enabled);
         }
     }
-
-    private void showSelectedGame(){
+ 
+    /**
+     * Shows the details and saved history of the game that was clicked
+     * in the table, and graphs its history underneath.
+     */
+    private void showSelectedGame() {
         int row = table.getSelectedRow();
-        if(row < 0 || row >= rowGames.size()){
+        if (row < 0 || row >= rowGames.size()) {
             return;
         }
-
+ 
         RobloxGame game = rowGames.get(row);
-        RobloxDataHistory history = game.getHistory();
-
+ 
+        //copy the snapshots so a background update can't change the list while it is being read
+        ArrayList<RobloxDataHistory.Snapshot> snapshots = new ArrayList<>(game.getHistory().getSnapshots());
+ 
         StringBuilder text = new StringBuilder(game.getInfo());
-        text.append("\n\nHistory (").append(history.size()).append(" snapshots):\n");
-
-        for(RobloxDataHistory.Snapshot snapshot : history.getSnapshots()){
+        text.append("\n\nHistory (").append(snapshots.size()).append(" snapshots):\n");
+ 
+        for (RobloxDataHistory.Snapshot snapshot : snapshots) {
             text.append(snapshot.formattedTime())
-            .append(" | Players: ").append(snapshot.playing())
-            .append(" | Up-Votes: ").append(snapshot.upVotes())
-            .append(" | Down-Votes: ").append(snapshot.downVotes())
-            .append(" | Rating % ").append(String.format("%.1f", snapshot.likeRatio()))
-            .append("\n");
+                    .append(" | Players: ").append(snapshot.playing())
+                    .append(" | Up-Votes: ").append(snapshot.upVotes())
+                    .append(" | Down-Votes: ").append(snapshot.downVotes())
+                    .append(" | Rating % ").append(String.format("%.1f", snapshot.likeRatio()))
+                    .append("\n");
         }
-
+ 
         detailsArea.setText(text.toString());
         detailsArea.setCaretPosition(0);
+ 
+        graphPanel.setGame(game);
     }
-
-
-
+ 
     /**
      * Returns the number for currently selected sort choices
      * 
@@ -256,29 +329,57 @@ public class View implements ActionListener, PropertyChangeListener {
      */
     private double statOf(RobloxGame game, int sortChoice) {
         if (sortChoice == 0) {
-        return game.getPlaying();
-    } else if (sortChoice == 1) {
-        return game.getUpVotes();
-    } else if (sortChoice == 3) {
-        return game.getVisits();
+            return game.getPlaying();
+        } else if (sortChoice == 1) {
+            return game.getUpVotes();
+        } else if (sortChoice == 3) {
+            return game.getVisits();
+        }
+        return game.calcLikeToDislike(game.getUpVotes(), game.getDownVotes());
     }
-    return game.calcLikeToDislike(game.getUpVotes(), game.getDownVotes());
-       
+ 
+    /**
+     * Returns a copy of the given games sorted from lowest to highest by the
+     * selected sort choice. Each game's value is read once before sorting so
+     * a background update can't change values in the middle of the sort.
+     * 
+     * @param source the games to sort
+     * @param sortChoice the selected sort option
+     * @return a sorted copy of the games
+     */
+    private ArrayList<RobloxGame> sortedByStat(ArrayList<RobloxGame> source, int sortChoice) {
+        HashMap<RobloxGame, Double> stats = new HashMap<>();
+        for (RobloxGame game : source) {
+            stats.put(game, statOf(game, sortChoice));
+        }
+        ArrayList<RobloxGame> sorted = new ArrayList<>(source);
+        sorted.sort(Comparator.comparingDouble(stats::get));
+        return sorted;
     }
-
+ 
     /**
      * Fills in table using selected sort choice
      * Rank 1 is always highest game in that valute
      * Runs when a new buttons is clicked or order button is clicked
      */
-
     private void refreshTable() {
         int sortChoice = selectedIndex(sortButtons);
         int limit = gameCounts[selectedIndex(countButtons)];
-        ArrayList<RobloxGame> sorted = new ArrayList<>(allGames);
-        sorted.sort(Comparator.comparingDouble(g -> statOf(g, sortChoice)));
+        ArrayList<RobloxGame> sorted = sortedByStat(allGames, sortChoice);
         int from = Math.max(0, sorted.size() - limit);
         games = new ArrayList<>(sorted.subList(from, sorted.size()));
+        fillTable(sortChoice);
+        orderButton.setText(descending ? "Order: High to Low" : "Order: Low to High");
+        status.setText("Displaying top " + games.size() + " games by " + sortingNames[sortChoice]);
+    }
+ 
+    /**
+     * Puts the games in the games list into the table, highest or lowest first
+     * depending on the order button.
+     * 
+     * @param sortChoice the selected sort option
+     */
+    private void fillTable(int sortChoice) {
         model.setRowCount(0);
         rowGames.clear();
         int size = games.size();
@@ -293,10 +394,8 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         table.getColumnModel().getColumn(2).setHeaderValue(sortingHeaders[sortChoice]);
         table.getTableHeader().repaint();
-        orderButton.setText(descending ? "Order: High to Low" : "Order: Low to High");
-        status.setText("Displaying top " + size + " games by " + sortingNames[sortChoice]);
     }
-
+ 
     private void addRow(int index, int size, int sortChoice) {
         RobloxGame game = games.get(index);
         rowGames.add(game);
@@ -309,52 +408,50 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         model.addRow(new Object[] { rank, game.getName(), value });
     }
-
+ 
     /**
      * Search bar function
      */
-
     private void searchGame() {
-    String query = searchField.getText().trim();
-    if (query.isEmpty()) {
-        JOptionPane.showMessageDialog(frame, "Please enter a game name we can help you search for.");
-        return;
-    }
-    searchButton.setEnabled(false);
-    searchField.setEnabled(false);
-    status.setText("Searching for \"" + query + "\"...");
-
-    SwingWorker<ArrayList<RobloxGame>, Void> searchWorker = new SwingWorker<ArrayList<RobloxGame>, Void>() {
-        @Override
-        protected ArrayList<RobloxGame> doInBackground() throws Exception {
-            return retriever.searchAndAddGames(query);
+        String query = searchField.getText().trim();
+        if (query.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, "Please enter a game name we can help you search for.");
+            return;
         }
-
-        @Override
-        protected void done() {
-            try {
-                ArrayList<RobloxGame> results = get();
-                if (results.isEmpty()) {
-                    status.setText("No games found for \"" + query + "\".");
-                } else {
-                    showSearchResults(results, query);
-                }
-            } catch (Exception ex) {
-                status.setText("Search failed");
-                JOptionPane.showMessageDialog(frame, "Search failed: " + ex.getMessage());
-            } finally {
-                searchButton.setEnabled(true);
-                searchField.setEnabled(true);
+        searchButton.setEnabled(false);
+        searchField.setEnabled(false);
+        status.setText("Searching for \"" + query + "\"...");
+ 
+        SwingWorker<ArrayList<RobloxGame>, Void> searchWorker = new SwingWorker<ArrayList<RobloxGame>, Void>() {
+            @Override
+            protected ArrayList<RobloxGame> doInBackground() throws Exception {
+                return retriever.searchAndAddGames(query);
             }
-        }
-    };
-    searchWorker.execute();
-}
-
+ 
+            @Override
+            protected void done() {
+                try {
+                    ArrayList<RobloxGame> results = get();
+                    if (results.isEmpty()) {
+                        status.setText("No games found for \"" + query + "\".");
+                    } else {
+                        showSearchResults(results, query);
+                    }
+                } catch (Exception ex) {
+                    status.setText("Search failed");
+                    JOptionPane.showMessageDialog(frame, "Search failed: " + ex.getMessage());
+                } finally {
+                    searchButton.setEnabled(true);
+                    searchField.setEnabled(true);
+                }
+            }
+        };
+        searchWorker.execute();
+    }
+ 
     /**
      * Order Button functions
      */
-
     @Override
     public void actionPerformed(ActionEvent e) {
         if (e.getSource() == orderButton) {
@@ -362,73 +459,64 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         refreshTable();
     }
-
+ 
     /**
-     * Fills table after loading
+     * Fills table after the saved games load, then starts the background update.
      * Enables buttons
      */
     @Override
     public void propertyChange(PropertyChangeEvent evt) {
-       if ("state".equals(evt.getPropertyName())
-        && evt.getNewValue() == SwingWorker.StateValue.DONE){
-            try{
+        if (!"state".equals(evt.getPropertyName())
+                || evt.getNewValue() != SwingWorker.StateValue.DONE) {
+            return;
+        }
+ 
+        //the saved collection has finished loading
+        if (evt.getSource() == worker) {
+            try {
                 allGames = worker.get();
-                Debug.println("Successful requests: " + retriever.getNumOfSuccessfulRequests());
-                Debug.println("429 Too Many Requests: " + retriever.getNumOfTooManyRequests());
+ 
+                //show the saved games immediately
                 refreshTable();
                 orderButton.setEnabled(true);
                 setOptionsEnabled(true);
-                searchButton.setEnabled(true);
-                searchField.setEnabled(true);
-            } catch (InterruptedException | ExecutionException ex){
-                status.setText("Could not load game data");
+ 
+                //then update every game in the background
+                startUpdate();
+            } catch (InterruptedException | ExecutionException ex) {
+                status.setText("Could not load saved game data.");
                 JOptionPane.showMessageDialog(frame, "Error loading games: " + ex.getMessage());
             }
         }
     }
-
+ 
     /**
      * Replaces the table's contents with the games found by a search.
      * 
      * @param results the games found by the search
-     * @param querry the text that was searched for
+     * @param query the text that was searched for
      */
-    private void showSearchResults(ArrayList<RobloxGame> results, String querry){
+    private void showSearchResults(ArrayList<RobloxGame> results, String query) {
         int sortChoice = selectedIndex(sortButtons);
-
+ 
         //make newly found games part of the ranked list too
-        for(RobloxGame game : results){
-            if(!allGames.contains(game)){
+        for (RobloxGame game : results) {
+            if (!allGames.contains(game)) {
                 allGames.add(game);
             }
         }
-
-        ArrayList<RobloxGame> sorted = new ArrayList<>(results);
-        sorted.sort(Comparator.comparingDouble(g -> statOf(g, sortChoice)));
-        games = sorted;
-
-        model.setRowCount(0);
-        rowGames.clear();
-        int size = games.size();
-        if (descending){
-            for(int i = size -1; i >= 0; i--){
-                addRow(i, size, sortChoice);
-            }
-        } else {
-            for (int i = 0; i < size; i++){
-                addRow(i, size, sortChoice);
-            }
-        }
-
-        table.getColumnModel().getColumn(2).setHeaderValue(sortingHeaders[sortChoice]);
-        table.getTableHeader().repaint();
-        status.setText("Found " + size + " game(s) for \"" + querry
-            + "\" - pick any sort option to return to the rankings");
-        
-        //a single result is shown in the default window right away
-        if (size == 1){
-            table.setRowSelectionInterval(0,0);
+ 
+        games = sortedByStat(results, sortChoice);
+        fillTable(sortChoice);
+ 
+        status.setText("Found " + games.size() + " game(s) for \"" + query
+                + "\" - pick any sort option to return to the rankings");
+ 
+        //a single result is shown in the details window right away
+        if (games.size() == 1) {
+            table.setRowSelectionInterval(0, 0);
         }
     }
-
+ 
 }
+ 

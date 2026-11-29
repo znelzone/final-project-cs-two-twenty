@@ -43,6 +43,10 @@ public class RobloxDataRetriever{
     private HttpClient client;
     private String VOTES_URL = "https://games.roblox.com/v1/games/votes?universeIds=";
 
+    //how many times a group of games is reqeusted before it is skipped, and how long to wait between attempts
+    private static int MAX_GROUP_TRIES = 3;
+    private static long GROUP_RETRY_WAIT_MS = 30000;
+
     //added to keep track and print out the number of good and bad responses from Roblox' API
     private int numOfTooManyReqests = 0;
     private int numOfSuccessfulRequests = 0;
@@ -56,46 +60,26 @@ public class RobloxDataRetriever{
      * used to retrieve and view Roblox Games throug, will be changed so that
      * Collection is not loaded and saved here.
      * 
-     * @version 11-26-2026
+     * @version 11-29-2026
      * @since 9-26-2026
      */
     public RobloxDataRetriever() throws IOException, ClassNotFoundException{
-    client = HttpClient.newHttpClient();
+        client = HttpClient.newHttpClient();
 
-    try {
-       try{
-        ourCollection = RobloxGameCollection.load("robloxGames.dat");
-       } catch (java.io.FileNotFoundException e){
-        ourCollection = null;
-       }
-    
+        try{
+            ourCollection = RobloxGameCollection.load("robloxGames.dat");
+        } catch (java.io.FileNotFoundException | java.io.EOFException e) {
+            //no save file yet or save incomplete
+            Debug.println("No usable save file found; starting a new collection.");
+            ourCollection = null;
+        }
+
+        //if no saved collection exists, create initial games.
         if(ourCollection == null){
             ourCollection = new RobloxGameCollection(0);
             initializeGamesTemp();
+            ourCollection.save("robloxGames.dat");
         }
-
-        //I believe the if Statement above now fulfills the use of these lines of commented out code;
-        //I am however keeping them here for the time being for redundancy -- Zack
-        
-        //if editing RobloxGame
-    //    ourCollection = new RobloxGameCollection(0);
-    //    initializeGamesTemp();
-       
-        addRandomGames();
-        updateGameData();
-        updateGameDataLikes();
-        recordHistory();
-        
-
-        Debug.println("Here's the Number of Games in the Collection:");
-        Debug.println(ourCollection.getNumberOfGames());
-       
-    } catch (Exception e) {
-        Debug.error(e);
-    }
-
-    //temporary saving of our collection until we have a clear location for saving in our driver
-    ourCollection.save("robloxGames.dat");    
     }
 
     //========================================= METHODS ====================================================
@@ -107,8 +91,8 @@ public class RobloxDataRetriever{
      */
     public void recordHistory(){
         for(RobloxGame robloxGame : ourCollection){
-            //skip games that failed to update ie their name is null
-            if(robloxGame.getName() != null){
+            //skip games that failed to update ie their name is null or their recorded time is null
+            if(robloxGame.getName() != null && robloxGame.getFormattedTime() != null){
                 robloxGame.recordSnapshot();
             }
         }
@@ -486,45 +470,70 @@ public class RobloxDataRetriever{
 
         for (int attempt = 1; attempt <= MAXATTEMPTS; attempt++){
 
-            //REQUEST
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .GET()
-                .build();
+                //REQUEST
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .GET()
+                    .build();
 
-        //RESPONSE
-        HttpResponse<String> response = client.send(
-                request,
-                HttpResponse.BodyHandlers.ofString()
-        );
+            //RESPONSE
+            HttpResponse<String> response = client.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
 
-        if(response.statusCode() == 200){ // 200 MEANS API REQUEST SUCCEEDED!
+            if(response.statusCode() == 200){ // 200 MEANS API REQUEST SUCCEEDED!
 
-            //this call helps keep track of how many successful request's have been recieved and returned
-            incrementNumOfSuccessfulRequests();
-            return response.body();
+                //this call helps keep track of how many successful request's have been recieved and returned
+                incrementNumOfSuccessfulRequests();
+                return response.body();
 
-        } else if (response.statusCode() == 429){ // 429 MEANS TOO MANY REQUESTS!
-            // 429 is known to us, and is reletively important for debugging therefor we need to print when debugging
-            // as of 11-25-2026 as the collection size is growing we're seeing an overwellmingly growing ammount of 429 error prints
-            // seeing as this is cluttering up the command lines display of this program, I will adjust this to keep track of the number
-            // of times we recieve 429 rather than printing each individual 429 print.
-            if (attempt < MAXATTEMPTS){
-                
-                //call threads sleep method; and then increment exponentially the wait time
-                Thread.sleep(waitMs);
-                waitMs *= 2;
+            } else if (response.statusCode() == 429){ // 429 MEANS TOO MANY REQUESTS!
+                // 429 is known to us, and is reletively important for debugging therefor we need to print when debugging
+                // as of 11-25-2026 as the collection size is growing we're seeing an overwellmingly growing ammount of 429 error prints
+                // seeing as this is cluttering up the command lines display of this program, I will adjust this to keep track of the number
+                // of times we recieve 429 rather than printing each individual 429 print.
+                incrementNumOfTooManyRequests();
+                if (attempt < MAXATTEMPTS){
+                    System.out.println("Rate limited. Retrying attempt " + (attempt + 1) + " of " + MAXATTEMPTS);
+                    //call threads sleep method; and then increment exponentially the wait time
+                    Thread.sleep(waitMs);
+                    waitMs *= 2;
+                }
+            } else {
+                Debug.println("Roblox returned status " + response.statusCode());
+                return null;
             }
-
-            incrementNumOfTooManyRequests();
-            return null;
         }
-        Debug.println("Roblox returned status " + response.statusCode());
-        }
-        //if there was no response from the endpoint
-        //ie anything other than one of the known status codes above
+        Debug.println("Request failed after " + MAXATTEMPTS + " attempts.");
+        
         return null;
     }
+
+    /**
+     * calls getdata, if request fails, waits to try again for a limited
+     * number of tries.
+     * 
+     * @param url the URL endpoint being requested
+     * @return a String containing the body response, or null if failed
+     * @throws expection
+     * @since 11-29-2026
+     */
+    public String getDataWithRetries(String url) throws Exception{
+        for (int attempt = 1; attempt <= MAX_GROUP_TRIES; attempt++){
+            String json = getData(url);
+            if(json != null){
+                return json;
+            }
+            if (attempt < MAX_GROUP_TRIES){
+                Debug.println("Waiting " + (GROUP_RETRY_WAIT_MS / 1000) + " seconds before tring again (try " +
+            (attempt + 1) + " of " + MAX_GROUP_TRIES + ").");
+            Thread.sleep(GROUP_RETRY_WAIT_MS);
+            }
+        }
+        return null;
+    }
+
 
 
     /**
@@ -587,8 +596,13 @@ public class RobloxDataRetriever{
      */
     public void updateGameData(List<RobloxGame> gameList) throws Exception{
 
+        int skippedGroups = 0;
+
         for (int start = 0; start < gameList.size(); start += 50){
-            List<RobloxGame> gameSubList = gameList.subList(start, Math.min(start + 50, gameList.size()));
+            int end = Math.min(start + 50, gameList.size());
+
+            Debug.println("Updating player counts: games " + (start + 1) + "-" + end + " of " + gameList.size());
+            List<RobloxGame> gameSubList = gameList.subList(start, end);
 
             StringBuilder ids = new StringBuilder();
 
@@ -600,7 +614,8 @@ public class RobloxDataRetriever{
             String json = getData("https://games.roblox.com/v1/games?universeIds=" + ids);
 
             if (json == null){
-                Debug.println("Could not retrieve a Sublist starting at index" + start);
+                //every try failed skip 
+                skippedGroups++;
                 continue;
             }
         
@@ -630,7 +645,15 @@ public class RobloxDataRetriever{
 
                 }
             }
-            Thread.sleep(300);
+            ourCollection.save("robloxGames.dat");
+            Debug.println("Finished player count batch ending at game " + end);
+            
+            if(end < gameList.size()){
+                Thread.sleep(2000);
+            }
+        }
+        if(skippedGroups > 0){
+            Debug.println("Could not retrieve player data for " + skippedGroups + " group(s) of games.");
         }
     }
 
@@ -683,10 +706,13 @@ public class RobloxDataRetriever{
      */
     public void updateGameDataLikes(List<RobloxGame> gameList) throws Exception{
 
-        int failedGroupingofRequests = 0;
+        int skippedBatches = 0;
 
         for (int start = 0; start < gameList.size(); start += 50){
-            List<RobloxGame> gameSubList = gameList.subList(start, Math.min(start + 50, gameList.size()));
+            int end = Math.min(start + 50, gameList.size());
+            Debug.println("Updating likes: games " + (start + 1) + "-" + end + " of " + gameList.size());
+            List<RobloxGame> gameSubList = gameList.subList(start, end);
+
             StringBuilder ids = new StringBuilder();
             for(RobloxGame robloxGame : gameSubList){
                 if( ids.length() > 0){
@@ -695,9 +721,10 @@ public class RobloxDataRetriever{
                 ids.append(robloxGame.getID());
             }
 
-            String json = getData(VOTES_URL + ids);
+            String json = getDataWithRetries(VOTES_URL + ids);
             if(json == null){
-                failedGroupingofRequests++;
+                //every try failed; skip this batch instead of waiting forever
+                skippedBatches++;
                 continue;
             }
 
@@ -713,74 +740,107 @@ public class RobloxDataRetriever{
                     }
                 }
             }
-            Thread.sleep(300);
-        }
-        if (failedGroupingofRequests > 0){
-            Debug.println("Could not retireve Vote Data for " + failedGroupingofRequests + "Group(ings) of Games.");
+
+            ourCollection.save("robloxGames.dat");
+            Debug.println("Finished likes batch ending at game " + end);
+
+            //pause between batches so Roblox doesn't rate limit us (no need to wait after the last one)
+            if (end < gameList.size()){
+                Thread.sleep(2000);
+            }
         }
 
+        if (skippedBatches > 0){
+            Debug.println("Could not retrieve vote data for " + skippedBatches + " batch(es) of games.");
+        }
     }
 
 
-    /**
-     * Searches Roblox for games matching a name. Games not already in the
-     * collection are updated with their stats, given a first history snapshot,
-     * added to the collection, and saved.
-     * 
-     * @param query the game name to search for
-     * @return every matching game, both new and alread-saved ones
-     * @throws Exception if a request fails
-     * @since 11-29-2026
-     */
-    public ArrayList<RobloxGame> searchAndAddGames(String query) throws Exception{
 
-            ArrayList<RobloxGame> found = new ArrayList<>();
-            ArrayList<RobloxGame> newGames = new ArrayList<>();
-            HashSet<Long> seenIDs = new HashSet<>();
 
-            ArrayList<RobloxGame> candidates = searchGames(query);
+    public void updateAllGames() throws Exception {
+        System.out.println("==================================");
+        System.out.println("Starting roblox game data update...");
+        System.out.println("==================================");
 
-            for(RobloxGame candidate : candidates){
-                long id = candidate.getID();
+        System.out.println("[1/4] Searching for new games...");
+        addRandomGames();
+        System.out.println("[1/4] Finished searching for new games.");
 
-                //the same game can be listed more than once in the search results
-                if(!seenIDs.add(id)){
-                    continue;
-                }
+        System.out.println("[2/4] Updating player counts...");
+        updateGameData();
+        System.out.println("[2/4] Finished updating player counts.");
 
-                RobloxGame existing = ourCollection.findByID(id);
-                if( existing != null){
-                    found.add(existing);
-                } else {
-                    newGames.add(candidate);
-                }
-            }
+        System.out.println("[3/4] Updating likes and dislikes...");
+        updateGameDataLikes();
+        System.out.println("[3/4] Finished updating likes and dislikes.");
 
-            if(!newGames.isEmpty()){
-                //only request stats for the new games, not the whole collection
-                updateGameData(newGames);
-                updateGameDataLikes(newGames);
+        System.out.println("[4/4] Recording game history...");
+        recordHistory();
+        System.out.println("[4/4] Finished recording history.");
 
-                for (RobloxGame game : newGames){
-                    //formatted time is only set when Roblox actually returned data for the game
-                    if (game.getFormattedTime() != null){
-                        game.recordSnapshot();
-                        ourCollection.addGame(game);
-                        found.add(game);
-                    }
-                }
+        ourCollection.save("robloxGames.dat");
 
-                ourCollection.save("robloxGames.dat");
-            }
-            return found;
+        System.out.println("==================================");
+        System.out.println("UPDATE COMPLETE!");
+        System.out.println("Total games: " + ourCollection.getNumberOfGames());
+        System.out.println("==================================");
     }
-
-
 
     //lets RobloxGameCollection be read by other classes
     public RobloxGameCollection getCollection() {
         return ourCollection;
     }
 
+    /**
+     * Searches Roblox for games matching a name.
+     * 
+     * @param query The game name to search for
+     * @return matching game
+     * @throws Exception if request fails
+     * @since 11-29-2026
+     */
+    public ArrayList<RobloxGame> searchAndAddGames(String query) throws Exception{
+
+        ArrayList<RobloxGame> found = new ArrayList<>();
+        ArrayList<RobloxGame> newGames = new ArrayList<>();
+        HashSet<Long> seenIDs = new HashSet<>();
+
+        ArrayList<RobloxGame> candidates = searchGames(query);
+
+        for(RobloxGame candidate : candidates){
+            long id = candidate.getID();
+
+            //the same game can be listed more than once in the search results
+            if(!seenIDs.add(id)){
+                continue;
+            }
+
+            RobloxGame existing = ourCollection.findByID(id);
+            if( existing != null){
+                found.add(existing);
+            } else {
+                newGames.add(candidate);
+            }
+        }
+
+        if(!newGames.isEmpty()){
+            //only request stats for the new games, not the whole collection
+            updateGameData(newGames);
+            updateGameDataLikes(newGames);
+
+            for (RobloxGame game : newGames){
+                //formatted time is only set when Roblox actually returned data for the game
+                if (game.getFormattedTime() != null){
+                    game.recordSnapshot();
+                    ourCollection.addGame(game);
+                    found.add(game);
+                }
+            }
+
+            ourCollection.save("robloxGames.dat");
+        }
+        return found;
+    }
 
 }
