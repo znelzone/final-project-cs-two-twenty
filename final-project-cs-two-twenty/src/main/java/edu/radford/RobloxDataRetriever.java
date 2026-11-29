@@ -55,42 +55,25 @@ public class RobloxDataRetriever{
      * used to retrieve and view Roblox Games throug, will be changed so that
      * Collection is not loaded and saved here.
      * 
-     * @version 11-26-2026
+     * @version 11-29-2026
      * @since 9-26-2026
      */
     public RobloxDataRetriever() throws IOException, ClassNotFoundException{
-    client = HttpClient.newHttpClient();
+        client = HttpClient.newHttpClient();
 
-    try {
-       ourCollection = RobloxGameCollection.load("robloxGames.dat");
+        try {
+            ourCollection = RobloxGameCollection.load("robloxGames.dat");
+        } catch (java.io.EOFException e) {
+            System.out.println("Save file is corrupted or incomplete.");
+            ourCollection = null;
+        }
     
+        //if no saved collection exists, create initial games.
         if(ourCollection == null){
             ourCollection = new RobloxGameCollection(0);
             initializeGamesTemp();
+            ourCollection.save("robloxGames.dat");
         }
-
-        //I believe the if Statement above now fulfills the use of these lines of commented out code;
-        //I am however keeping them here for the time being for redundancy -- Zack
-        
-        //if editing RobloxGame
-    //    ourCollection = new RobloxGameCollection(0);
-    //    initializeGamesTemp();
-       
-        addRandomGames();
-        updateGameData();
-        updateGameDataLikes();
-        recordHistory();
-        
-
-        System.out.println("Here's the Number of Games in the Collection:");
-        System.out.println(ourCollection.getNumberOfGames());
-       
-    } catch (Exception e) {
-        e.printStackTrace();
-    }
-
-    //temporary saving of our collection until we have a clear location for saving in our driver
-    ourCollection.save("robloxGames.dat");    
     }
 
     //========================================= METHODS ====================================================
@@ -481,43 +464,42 @@ public class RobloxDataRetriever{
 
         for (int attempt = 1; attempt <= MAXATTEMPTS; attempt++){
 
-            //REQUEST
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .GET()
-                .build();
+                //REQUEST
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .GET()
+                    .build();
 
-        //RESPONSE
-        HttpResponse<String> response = client.send(
-                request,
-                HttpResponse.BodyHandlers.ofString()
-        );
+            //RESPONSE
+            HttpResponse<String> response = client.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
 
-        if(response.statusCode() == 200){ // 200 MEANS API REQUEST SUCCEEDED!
+            if(response.statusCode() == 200){ // 200 MEANS API REQUEST SUCCEEDED!
 
-            //this call helps keep track of how many successful request's have been recieved and returned
-            incrementNumOfSuccessfulRequests();
-            return response.body();
+                //this call helps keep track of how many successful request's have been recieved and returned
+                incrementNumOfSuccessfulRequests();
+                return response.body();
 
-        } else if (response.statusCode() == 429){ // 429 MEANS TOO MANY REQUESTS!
-            // 429 is known to us, and is reletively important for debugging therefor we need to print when debugging
-            // as of 11-25-2026 as the collection size is growing we're seeing an overwellmingly growing ammount of 429 error prints
-            // seeing as this is cluttering up the command lines display of this program, I will adjust this to keep track of the number
-            // of times we recieve 429 rather than printing each individual 429 print.
-            if (attempt < MAXATTEMPTS){
-                
-                //call threads sleep method; and then increment exponentially the wait time
-                Thread.sleep(waitMs);
-                waitMs *= 2;
+            } else if (response.statusCode() == 429){ // 429 MEANS TOO MANY REQUESTS!
+                // 429 is known to us, and is reletively important for debugging therefor we need to print when debugging
+                // as of 11-25-2026 as the collection size is growing we're seeing an overwellmingly growing ammount of 429 error prints
+                // seeing as this is cluttering up the command lines display of this program, I will adjust this to keep track of the number
+                // of times we recieve 429 rather than printing each individual 429 print.
+                incrementNumOfTooManyRequests();
+                if (attempt < MAXATTEMPTS){
+                    System.out.println("Rate limited. Retrying attempt " + (attempt + 1) + " of " + MAXATTEMPTS);
+                    //call threads sleep method; and then increment exponentially the wait time
+                    Thread.sleep(waitMs);
+                    waitMs *= 2;
+                }
+            } else {
+                System.out.println("Roblox returned status " + response.statusCode());
+                return null;
             }
-
-            incrementNumOfTooManyRequests();
-            return null;
         }
-        System.out.println("Roblox returned status " + response.statusCode());
-        }
-        //if there was no response from the endpoint
-        //ie anything other than one of the known status codes above
+        System.out.println("Request failed after " + MAXATTEMPTS + " attempts.");
         return null;
     }
 
@@ -591,6 +573,7 @@ public class RobloxDataRetriever{
         }
 
         for (int start = 0; start < gameList.size(); start += 50){
+            System.out.println("Updating player counts: games " + (start + 1) + "-" + Math.min(start + 50, ourCollection.getNumberOfGames()));
             List<RobloxGame> gameSubList = gameList.subList(start, Math.min(start + 50, gameList.size()));
 
             StringBuilder ids = new StringBuilder();
@@ -603,7 +586,9 @@ public class RobloxDataRetriever{
             String json = getData("https://games.roblox.com/v1/games?universeIds=" + ids);
 
             if (json == null){
-                System.out.println("Could not retrieve a Sublist starting at index" + start);
+                System.out.println("Rate limited. Waitnig 30 seconds before retrying batch " + start);
+                Thread.sleep(30000);
+                start -= 50;
                 continue;
             }
         
@@ -633,7 +618,9 @@ public class RobloxDataRetriever{
 
                 }
             }
-            Thread.sleep(300);
+            ourCollection.save("robloxGames.dat");
+            System.out.println("Finished player count batch ending at game " + Math.min(start + 50, ourCollection.getNumberOfGames()));
+            Thread.sleep(2000);
         }
 
 
@@ -669,9 +656,8 @@ public class RobloxDataRetriever{
             gameList.add(robloxGame);
         }
 
-        int failedGroupingOfRequests = 0;
-
         for (int start = 0; start < gameList.size(); start += 50){
+            System.out.println("Updating likes: games " + (start + 1) + "-" + Math.min(start + 50, ourCollection.getNumberOfGames()));
             List<RobloxGame> gameSubList = gameList.subList(start, Math.min(start + 50, gameList.size()));
 
             StringBuilder ids = new StringBuilder();
@@ -682,7 +668,9 @@ public class RobloxDataRetriever{
 
             String json = getData(VOTES_URL + ids);
             if(json == null){
-                failedGroupingOfRequests++;
+                System.out.println("Rate limited. Waiting 30 seconds before retrying votes batch " + start);
+                Thread.sleep(30000);
+                start -= 50;
                 continue;
             }
 
@@ -698,11 +686,39 @@ public class RobloxDataRetriever{
                     }
                 }
             }
-            Thread.sleep(300);
+            ourCollection.save("robloxGames.dat");
+            System.out.println("Finished likes batch ending at game " + Math.min(start + 50, ourCollection.getNumberOfGames()));
+            Thread.sleep(2000);
         }
-        if (failedGroupingOfRequests > 0){
-            System.out.println("Could not retrieve Vote Data for " + failedGroupingOfRequests + " Group(ings) of games.");
-        }
+    }
+
+    public void updateAllGames() throws Exception {
+        System.out.println("==================================");
+        System.out.println("Starting roblox game data update...");
+        System.out.println("==================================");
+
+        System.out.println("[1/4] Searching for new games...");
+        addRandomGames();
+        System.out.println("[1/4] Finished searching for new games.");
+
+        System.out.println("[2/4] Updating player counts...");
+        updateGameData();
+        System.out.println("[2/4] Finished updating player counts.");
+
+        System.out.println("[3/4] Updating likes and dislikes...");
+        updateGameDataLikes();
+        System.out.println("[3/4] Finished updating likes and dislikes.");
+
+        System.out.println("[4/4] Recording game history...");
+        recordHistory();
+        System.out.println("[4/4] Finished recording history.");
+
+        ourCollection.save("robloxGames.dat");
+
+        System.out.println("==================================");
+        System.out.println("UPDATE COMPLETE!");
+        System.out.println("Total games: " + ourCollection.getNumberOfGames());
+        System.out.println("==================================");
     }
 
     //lets RobloxGameCollection be read by other classes

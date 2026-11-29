@@ -226,12 +226,39 @@ public class RobloxGameCollection implements Iterable<RobloxGame>, Serializable{
      * @param fileName the file name under which the RGC will be stored
      * @throws IOException
      */
-    public void save(String fileName) throws IOException{
-        FileOutputStream fos = new FileOutputStream(fileName);
-        ObjectOutputStream oos = new ObjectOutputStream(fos);
-        oos.writeObject(this);
-        oos.flush();
-        oos.close();
+    public void save(String fileName) throws IOException {
+
+        // Write to a temporary file first
+        String tempFileName = fileName + ".tmp";
+
+        try (FileOutputStream fos = new FileOutputStream(tempFileName);
+            ObjectOutputStream oos = new ObjectOutputStream(fos)) {
+
+            oos.writeObject(this);
+            oos.flush();
+        }
+
+        // Replace the original only after the new file is complete
+        java.nio.file.Path tempPath =
+            java.nio.file.Paths.get(tempFileName);
+
+        java.nio.file.Path originalPath =
+            java.nio.file.Paths.get(fileName);
+
+        try {
+            java.nio.file.Files.move(
+                tempPath,
+                originalPath,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+            );
+        } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+            java.nio.file.Files.move(
+                tempPath,
+                originalPath,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            );
+        }
     }
 
     /**
@@ -242,14 +269,29 @@ public class RobloxGameCollection implements Iterable<RobloxGame>, Serializable{
      * @throws IOException
      * @throws ClassNotFoundException
      */
-    public static RobloxGameCollection load(String fileName) throws IOException,
-    ClassNotFoundException{
-        FileInputStream fis = new FileInputStream(fileName);
-        ObjectInputStream ois = new ObjectInputStream(fis);
-        RobloxGameCollection rgc = (RobloxGameCollection) ois.readObject();
-        ois.close();
+    public static RobloxGameCollection load(String fileName)
+            throws IOException, ClassNotFoundException {
 
-        return rgc;
+        FileInputStream fis = new FileInputStream(fileName);
+
+        System.out.println("File opened. Size: " + fis.getChannel().size());
+
+        ObjectInputStream ois = new ObjectInputStream(fis);
+
+        try {
+            System.out.println("Object stream created.");
+        
+            RobloxGameCollection rgc =
+                (RobloxGameCollection) ois.readObject();
+
+            System.out.println("Collection loaded successfully!");
+            System.out.println("Games loaded: " + rgc.getNumberOfGames());
+
+            return rgc;
+
+        } finally {
+            ois.close();
+        }
     }
 
     

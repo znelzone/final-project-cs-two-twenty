@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -22,6 +23,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.Timer;
 
  /**
   * Swing GUI that shows up to 500 Roblox games in a table
@@ -49,12 +51,20 @@ import javax.swing.table.DefaultTableModel;
      private JTable table = new JTable(model);
      private JButton orderButton = new JButton("Order: Highest to Lowest");
      private JTextField searchField = new JTextField(20);
+
+     //history button
+     private JButton graphButton = new JButton("Show History");
+
      private JButton searchButton = new JButton("Search");
-     private JLabel status = new JLabel("Getting game data...");
+     private JLabel status = new JLabel("  Getting game data...");
+     private Timer loadingTimer;
+     private int dots = 1;
      private static final String[] sortingNames = {"Player Count", "Likes", "Likes to Dislikes"};
      private JRadioButton[] sortButtons = new JRadioButton[sortingNames.length];
      private JRadioButton[] countButtons = new JRadioButton[gameCounts.length];
      private SwingWorker<ArrayList<edu.radford.RobloxGame>,Void> worker;
+     private SwingWorker<Void, Void> updateWorker;
+     private RobloxDataRetriever retriever;
      private ArrayList<edu.radford.RobloxGame> allGames = new ArrayList<>();
      private ArrayList<edu.radford.RobloxGame> games = new ArrayList<>();
      private boolean descending = true;
@@ -67,6 +77,8 @@ import javax.swing.table.DefaultTableModel;
  public View() {
     orderButton.setEnabled(false);
     orderButton.addActionListener(this);
+    graphButton.setEnabled(false);
+    graphButton.addActionListener(this);
     searchButton.addActionListener(e->searchGame());
     searchField.addActionListener(e->searchGame());
     table.setFillsViewportHeight(true);
@@ -105,6 +117,7 @@ import javax.swing.table.DefaultTableModel;
     choicesPanel.add(sortPanel);
     choicesPanel.add(countPanel);
     choicesPanel.add(orderButton);
+    choicesPanel.add(graphButton);
     JPanel topPanel=new JPanel(new BorderLayout());
     topPanel.add(searchPanel,BorderLayout.NORTH);
     topPanel.add(choicesPanel,BorderLayout.CENTER);
@@ -121,14 +134,24 @@ import javax.swing.table.DefaultTableModel;
 
     //===================================================== METHODS =============================================================
 
+private void startLoadingAnimation() {
+    loadingTimer = new Timer(400, e -> {
+        dots = dots % 3 + 1;
+        status.setText("  Getting game data" + ".".repeat(dots));
+    });
+    loadingTimer.start();
+}
+
      /**
       * Retrieves and sorts game data
       */
  private void loadGames() {
-     worker = new SwingWorker<ArrayList<RobloxGame>, Void>() {
+    startLoadingAnimation();
+     worker = new SwingWorker<ArrayList<edu.radford.RobloxGame>, Void>() {
          @Override
-         protected ArrayList<RobloxGame> doInBackground() throws Exception {
-             RobloxDataRetriever retriever = new RobloxDataRetriever();
+         protected ArrayList<edu.radford.RobloxGame> doInBackground() throws Exception {
+            //loads the saved collection
+            retriever = new RobloxDataRetriever();
              FileSort sorter = new FileSort();
              // Sort by Player counter
              return sorter.sortByPlayers(retriever.getCollection());
@@ -136,6 +159,23 @@ import javax.swing.table.DefaultTableModel;
      };
      worker.addPropertyChangeListener(this);
      worker.execute();
+ }
+
+ private RobloxGame getSelectedGame() {
+    //gets selected row
+    int row = table.getSelectedRow();
+    if (row == -1) {
+        return null;
+    }
+    //gets name of game, compares to game list, and returns game object
+    String gameName = table.getValueAt(row, 1).toString();
+    for (RobloxGame game : allGames) {
+        if (game.getName().equals(gameName)) {
+            return game;
+        }
+    }
+
+    return null;
  }
 
      /**
@@ -275,6 +315,55 @@ import javax.swing.table.DefaultTableModel;
          if (e.getSource() == orderButton) {
              descending = !descending;
          }
+         
+         if(e.getSource() == graphButton) {
+            RobloxGame selected = getSelectedGame();
+
+            // Detects if a game is selected
+            if(selected == null) {
+                JOptionPane.showMessageDialog(frame, "Please select a game first");
+            } else {
+
+                // Create the history window
+                JDialog dialog = new JDialog(
+                    frame,
+                    selected.getName() + " Historical Data",
+                    true
+                );
+
+                // Create the graph
+                HistoricalGraphPanel graph =
+                    new HistoricalGraphPanel(selected);
+
+                // Create buttons for switching graphs
+                JPanel metricPanel = new JPanel();
+
+                JButton playersButton = new JButton("Player Count");
+                JButton likesButton = new JButton("Likes");
+
+                playersButton.addActionListener(event ->
+                    graph.setMetric(HistoricalGraphPanel.Metric.PLAYERS)
+                );
+
+                likesButton.addActionListener(event ->
+                    graph.setMetric(HistoricalGraphPanel.Metric.LIKES)
+                );
+
+                metricPanel.add(playersButton);
+                metricPanel.add(likesButton);
+
+                // Add buttons above the graph
+                dialog.setLayout(new BorderLayout());
+                dialog.add(metricPanel, BorderLayout.NORTH);
+                dialog.add(graph, BorderLayout.CENTER);
+
+                dialog.pack();
+                dialog.setLocationRelativeTo(frame);
+                dialog.setVisible(true);
+            }
+
+            return;
+        }
          refreshTable();
      }
 
@@ -284,20 +373,77 @@ import javax.swing.table.DefaultTableModel;
       */
      @Override
      public void propertyChange(PropertyChangeEvent evt){
-         if("state".equals(evt.getPropertyName())
-             && evt.getNewValue() == SwingWorker.StateValue.DONE){
-             try {
-                 allGames = worker.get();
-                 refreshTable();
-                 orderButton.setEnabled(true);
-                 setOptionsEnabled(true);
-             }catch (InterruptedException | ExecutionException ex) {
-                 status.setText("Could not load game data");
-                 JOptionPane.showMessageDialog(frame, "Error loading games; " + ex.getMessage());
 
-             }
-         }
-     }
+         if (!"state".equals(evt.getPropertyName())
+            || evt.getNewValue() != SwingWorker.StateValue.DONE) {
+            return;
+        }
+
+    //Saved collection has loaded.
+    if (evt.getSource() == worker) {
+
+        try {
+            allGames = worker.get();
+
+            // Display saved games immediately.
+            refreshTable();
+
+            orderButton.setEnabled(true);
+            setOptionsEnabled(true);
+            graphButton.setEnabled(true);
+
+            // Tell the user that background updating has started.
+            status.setText("Updating all game data in the background...");
+
+            //Update every game in the background.
+            updateWorker = new SwingWorker<Void, Void>() {
+
+                @Override
+                protected Void doInBackground() throws Exception {
+                    retriever.updateAllGames();
+                    return null;
+                }
+
+                @Override
+                protected void done() {
+                    loadingTimer.stop();
+                    try {
+                        get();
+
+                        // Refresh the table with the updated game data.
+                        allGames = new ArrayList<>();
+                        for (RobloxGame game : retriever.getCollection()) {
+                            allGames.add(game);
+                        }
+                        refreshTable();
+
+                        status.setText("All game data updated!");
+
+                    } catch (InterruptedException | ExecutionException ex) {
+                        status.setText("Game update encountered an error.");
+                        JOptionPane.showMessageDialog(
+                                frame,
+                                "Error updating games: " + ex.getMessage()
+                        );
+                    }
+                }
+            };
+
+            updateWorker.execute();
+
+        } catch (InterruptedException | ExecutionException ex) {
+
+            loadingTimer.stop();
+
+            status.setText("Could not load saved game data.");
+
+            JOptionPane.showMessageDialog(
+                    frame,
+                    "Error loading games: " + ex.getMessage()
+            );
+        }
+    }
+}
 
      /**
       * Starts Gui
