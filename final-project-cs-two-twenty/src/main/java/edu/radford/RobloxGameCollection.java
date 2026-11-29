@@ -132,6 +132,24 @@ public class RobloxGameCollection implements Iterable<RobloxGame>, Serializable{
     }
 
     /**
+     * Finds and returns the game matching the specified universe ID.
+     *  
+     * @param id the universe ID to be found
+     * @return the game, or null if not found
+     * @since 11-29-2026
+     */
+    public RobloxGame findByID(long id){
+        for(RobloxGame robloxGame : list){
+            if(robloxGame.getID() == id){
+                return robloxGame;
+            }
+        }
+        return null;
+    }
+
+
+
+    /**
      * Increments the number of our current games held in the collection
      * by 1.
      * 
