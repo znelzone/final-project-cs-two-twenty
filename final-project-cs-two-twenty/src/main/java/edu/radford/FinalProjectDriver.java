@@ -41,7 +41,6 @@ https://docs.oracle.com/en/java/javase/17/language/records.html#GUID-6699E26F-4A
 // ========================================= IMPORTS AND PACKAGES ===================================
 
 package edu.radford;
-import javax.swing.SwingUtilities;
 
 // ========================================= CODE ===================================
 

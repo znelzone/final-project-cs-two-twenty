@@ -44,6 +44,15 @@ public class HistoricalGraphPanel extends JPanel {
     private static final int BOTTOM_MARGIN = 65;
 
     /**
+     * Constructs a HistoricalGraphPanel with no game chosen yet.
+     * Use setGame to choose which game is graphed.
+     */
+    public HistoricalGraphPanel(){
+        this(null);
+    }
+
+
+    /**
      * Constructs a HistoricalGraphPanel for a specific Roblox game.
      *
      * @param game the RobloxGame whose historical statistics will be displayed
@@ -54,6 +63,17 @@ public class HistoricalGraphPanel extends JPanel {
         setBackground(Color.WHITE);
         setPreferredSize(new java.awt.Dimension(750, 450));
     }
+
+    /**
+     * Changes which game is graphed an redraws the graph.
+     * 
+     * @param game the RobloxGame whose historical stats will be displayed
+     */
+    public void setGame(RobloxGame game){
+        this.game = game;
+        repaint();
+    }
+
 
     /**
      * Changes the statistic displayed by the graph.
@@ -83,9 +103,17 @@ public class HistoricalGraphPanel extends JPanel {
                 RenderingHints.VALUE_ANTIALIAS_ON
             );
 
+            // Display a message if no game has been chose yet
+            if(game == null){
+                g2.setColor(Color.BLACK);
+                g2.drawString("Select a game in the table to see its history.", 30, 50);
+                return;
+            }
+
+
             // Retrieve historical snapshots
             ArrayList<RobloxDataHistory.Snapshot> snapshots =
-                game.getHistory().getSnapshots();
+                new ArrayList<>(game.getHistory().getSnapshots());
 
             // Display a message if no historical data exists
             if (snapshots.isEmpty()) {
@@ -118,7 +146,7 @@ public class HistoricalGraphPanel extends JPanel {
 
             // Draw graph title
             g2.setColor(Color.BLACK);
-            g2.setFont(new Font("Arial", Font.BOLD, 16));
+            g2.setFont(new Font("Arial", Font.BOLD, 14));
 
             String title = game.getName() +
                 (metric == Metric.PLAYERS
@@ -147,14 +175,14 @@ public class HistoricalGraphPanel extends JPanel {
                 g2.setColor(Color.BLACK);
                 g2.drawString(
                     String.format("%,d", value),
-                    20, y + 5
+                    5, y + 5
                 );
             }
 
             // Draw axis labels
             g2.drawString(
                 metric == Metric.PLAYERS ? "Players" : "Likes",
-                20, top - 15
+                5, top - 15
             );
 
             g2.drawString("Time", right - 15, bottom + 40);
