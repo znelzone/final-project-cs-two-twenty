@@ -4,11 +4,8 @@ import java.awt.BorderLayout;
 import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-
-//new imports
 import java.awt.FlowLayout;
 import java.awt.Font;
-
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
@@ -27,8 +24,6 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
-
-//other new imports
 import javax.swing.BorderFactory;
 import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
@@ -40,7 +35,7 @@ import javax.swing.ListSelectionModel;
  * like %
  * Button dedicated to Displaying info from highest to lowest or vise versa
  * 
- * @author Ulises Royal, Bradly Patton, Zackary Nelson
+ * @author Ulises Royal, Bradly Patton, Peyton Slusser, Zackary Nelson
  * 
  * @version 11-29-2026
  * @since 10-24-2026

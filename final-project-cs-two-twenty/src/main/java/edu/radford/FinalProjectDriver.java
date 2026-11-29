@@ -65,6 +65,6 @@ public class FinalProjectDriver{
  * @param args command-line arguments passed to the program
  */
     public static void main(String[] args){
-        SwingUtilities.invokeLater(View::new);
+        View view = new View();
     }
 }
