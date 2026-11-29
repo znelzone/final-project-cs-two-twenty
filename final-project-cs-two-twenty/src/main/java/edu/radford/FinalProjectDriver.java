@@ -41,20 +41,16 @@ https://docs.oracle.com/en/java/javase/17/language/records.html#GUID-6699E26F-4A
 // ========================================= IMPORTS AND PACKAGES ===================================
 
 package edu.radford;
-import java.util.Scanner;
-// import java.net.URI;
-// import java.net.http.HttpRequest;
-// import java.net.http.HttpResponse;
-// import com.google.gson.Gson;
-import java.util.ArrayList;
+import javax.swing.SwingUtilities;
 
 // ========================================= CODE ===================================
 
 /**
- * Driver class used to start the data capture/final project program.
+ * Driver class used to start the final project program. It only creates the
+ * view; the view holds the logic that moves the program forward.
  *
  * @author Zackary Nelson, Bradly Patton, Peyton Slusser, Ulises Royal
- * @version 11-27-2026
+ * @version 11-29-2026
  * @since 9-26-2026 
  */
 public class FinalProjectDriver{
@@ -63,95 +59,12 @@ public class FinalProjectDriver{
 // ======================================== MAIN METHOD / CONSTRUCTOR ======================
 
 /**
- * Main method used to start the program. The user is prompted
- * on whether they want to retrieve Roblox Game Data. If yes,
- * a RobloxDataRetriever is created and the game data is retrieved
- * and displayed.
+ * Main method used to start the program by creating the view
+ * on the swing event thread.
  * 
  * @param args command-line arguments passed to the program
- * @throws Exception if an error occurs while retrieving game data
  */
-    public static void main(String[] args) throws Exception {
-        
-        // View view = new View();
-
-        Scanner scanner = new Scanner(System.in);
-
-        System.out.println("Would you like to display some Roblox Game Data[Y/N]?");
-        String choice = scanner.nextLine();
-
-        if(choice.equalsIgnoreCase("y") || choice.equalsIgnoreCase("yes")){
-            
-            System.out.println("updating data...");
-            //creates a roblox games collection, loads a previously saved games collection into
-            //newly created games collection, and then updates said information.
-            RobloxDataRetriever retriever = new RobloxDataRetriever();
-
-            //this should be displaying how many failed and successful API request set and returned from Roblox
-            System.out.println("This is the total Number of Successful Requests Returned from Roblox: " + retriever.getNumOfSuccessfulRequests());
-            System.out.println("this is the total number of 429 'Too Many Requests' Returned from Roblox: " + retriever.getNumOfTooManyRequests());
-
-            System.out.println("Would you like a list in [1] ascending order () or [2] Decending order ()? \nType 1 or 2 for chosen option.");
-
-            int sortChoice = scanner.nextInt();
-
-            //creates object that can sort games
-            FileSort sorter = new FileSort();
-
-            ArrayList<RobloxGame> sortedGames = sorter.sortByPlayers(retriever.getCollection());
-
-            //options for how user wants their data sorted in ascending or descending order
-            switch (sortChoice) {
-                case 1:
-                //Ascending order
-
-                System.out.println("[1] Display all data for each game or [2] Display only UID, Name, and Player Count:");
-                int displayChoice = scanner.nextInt();
-
-                if(displayChoice == 1){
-                    for (RobloxGame sortedGame : sortedGames) {
-                System.out.println(sortedGame.getInfo());
-                System.out.println("-------------------------------");
-                }       
-                } else {
-                    for (RobloxGame sortedGame : sortedGames) {
-                System.out.println(sortedGame.getLimitedInfo());
-                System.out.println("-------------------------------");
-                }
-                }
-
-                    break;
-            
-                case 2:
-                //Descending order
-
-                System.out.println("[1] Display all data for each game or [2] Display only UID, Name, and Player Count:");
-                int otherDisplayChoice = scanner.nextInt();
-                if(otherDisplayChoice == 1){
-                    for (RobloxGame sortedGame : sortedGames.reversed()) {
-                System.out.println(sortedGame.getInfo());
-                System.out.println("-------------------------------");
-                }                    
-                } else if (otherDisplayChoice == 2){
-                      for (RobloxGame sortedGame : sortedGames.reversed()) {
-                System.out.println(sortedGame.getLimitedInfo());
-                System.out.println("-------------------------------");
-                }
-                }
-
-
-                   break;
-            }
-
-            System.out.println("Finished Search!");
-        } else if(choice.equalsIgnoreCase("n") || choice.equalsIgnoreCase("no")){
-            System.out.println("See you next time!");
-            
-        } else {
-            System.out.println("Answer was neither [Y/N] couldn't search");
-
-        }
-
-        scanner.close();
+    public static void main(String[] args){
+        SwingUtilities.invokeLater(View::new);
     }
 }

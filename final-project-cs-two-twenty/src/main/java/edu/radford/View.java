@@ -25,7 +25,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 
@@ -379,6 +378,8 @@ public class View implements ActionListener, PropertyChangeListener {
         && evt.getNewValue() == SwingWorker.StateValue.DONE){
             try{
                 allGames = worker.get();
+                Debug.println("Successful requests: " + retriever.getNumOfSuccessfulRequests());
+                Debug.println("429 Too Many Requests: " + retriever.getNumOfTooManyRequests());
                 refreshTable();
                 orderButton.setEnabled(true);
                 setOptionsEnabled(true);
@@ -435,11 +436,4 @@ public class View implements ActionListener, PropertyChangeListener {
         }
     }
 
-
-    /**
-     * Starts Gui
-     */
-    public static void main(String[] args) {
-        SwingUtilities.invokeLater(View::new);
-    }
 }

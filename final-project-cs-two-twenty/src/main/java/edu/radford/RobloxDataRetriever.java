@@ -63,7 +63,11 @@ public class RobloxDataRetriever{
     client = HttpClient.newHttpClient();
 
     try {
-       ourCollection = RobloxGameCollection.load("robloxGames.dat");
+       try{
+        ourCollection = RobloxGameCollection.load("robloxGames.dat");
+       } catch (java.io.FileNotFoundException e){
+        ourCollection = null;
+       }
     
         if(ourCollection == null){
             ourCollection = new RobloxGameCollection(0);
@@ -83,11 +87,11 @@ public class RobloxDataRetriever{
         recordHistory();
         
 
-        System.out.println("Here's the Number of Games in the Collection:");
-        System.out.println(ourCollection.getNumberOfGames());
+        Debug.println("Here's the Number of Games in the Collection:");
+        Debug.println(ourCollection.getNumberOfGames());
        
     } catch (Exception e) {
-        e.printStackTrace();
+        Debug.error(e);
     }
 
     //temporary saving of our collection until we have a clear location for saving in our driver
@@ -140,21 +144,21 @@ public class RobloxDataRetriever{
             return; //no name to search with; return nothing
         }
 
-        System.out.println("Random search term:" + randomGameName);
+        Debug.println("Random search term:" + randomGameName);
 
         String json;
 
         try {
             json = getData(buildRandUniverseRequestURL(randomGameName));
         } catch (Exception e) {
-            e.printStackTrace();
+            Debug.error(e);
             return;
         }
 
-        System.out.println("Response null?" + (json == null));
+        Debug.println("Response null?" + (json == null));
 
         if(json == null){
-            System.out.println("Random Game Search Failed for" + randomGameName);
+            Debug.println("Random Game Search Failed for" + randomGameName);
             return;
         }
 
@@ -189,7 +193,7 @@ public class RobloxDataRetriever{
             }
         }
 
-        System.out.println("Added " + added + " new games");
+        Debug.println("Added " + added + " new games");
     }
 
 
@@ -515,7 +519,7 @@ public class RobloxDataRetriever{
             incrementNumOfTooManyRequests();
             return null;
         }
-        System.out.println("Roblox returned status " + response.statusCode());
+        Debug.println("Roblox returned status " + response.statusCode());
         }
         //if there was no response from the endpoint
         //ie anything other than one of the known status codes above
@@ -596,7 +600,7 @@ public class RobloxDataRetriever{
             String json = getData("https://games.roblox.com/v1/games?universeIds=" + ids);
 
             if (json == null){
-                System.out.println("Could not retrieve a Sublist starting at index" + start);
+                Debug.println("Could not retrieve a Sublist starting at index" + start);
                 continue;
             }
         
@@ -687,8 +691,8 @@ public class RobloxDataRetriever{
             for(RobloxGame robloxGame : gameSubList){
                 if( ids.length() > 0){
                     ids.append(",");
-                    ids.append(robloxGame.getID());
                 }
+                ids.append(robloxGame.getID());
             }
 
             String json = getData(VOTES_URL + ids);
@@ -712,7 +716,7 @@ public class RobloxDataRetriever{
             Thread.sleep(300);
         }
         if (failedGroupingofRequests > 0){
-            System.out.println("Could not retireve Vote Data for " + failedGroupingofRequests + "Group(ings) of Games.");
+            Debug.println("Could not retireve Vote Data for " + failedGroupingofRequests + "Group(ings) of Games.");
         }
 
     }
