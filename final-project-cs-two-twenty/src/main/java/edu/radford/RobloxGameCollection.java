@@ -292,18 +292,18 @@ public class RobloxGameCollection implements Iterable<RobloxGame>, Serializable{
 
         FileInputStream fis = new FileInputStream(fileName);
 
-        System.out.println("File opened. Size: " + fis.getChannel().size());
+        Debug.println("File opened. Size: " + fis.getChannel().size());
 
         ObjectInputStream ois = new ObjectInputStream(fis);
 
         try {
-            System.out.println("Object stream created.");
+            Debug.println("Object stream created.");
         
             RobloxGameCollection rgc =
                 (RobloxGameCollection) ois.readObject();
 
-            System.out.println("Collection loaded successfully!");
-            System.out.println("Games loaded: " + rgc.getNumberOfGames());
+            Debug.println("Collection loaded successfully!");
+            Debug.println("Games loaded: " + rgc.getNumberOfGames());
 
             return rgc;
 

@@ -8,6 +8,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.concurrent.ExecutionException;
@@ -29,6 +30,7 @@ import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.Timer;
 import java.util.HashMap;
+import java.util.HashSet;
 
 /**
  * Swing GUI that shows up to 500 Roblox games in a table
@@ -43,13 +45,13 @@ import java.util.HashMap;
  * @version 11-29-2026
  * @since 10-24-2026
  */
- 
+
 public class View implements ActionListener, PropertyChangeListener {
     // Options for num of games displayed and ways to sort games
     private static final int[] gameCounts = { 20, 50, 100, 500 };
     private static final String[] sortingHeaders = { "Current Players", "Likes", "Like %", "Visited" };
     private static final String[] sortingNames = { "Player Count", "Likes", "Likes to Dislikes", "Visited" };
- 
+
     private JFrame frame = new JFrame("Roblox Top Games");
     private DefaultTableModel model = new DefaultTableModel(new String[] { "Rank", "Name", "Current players" }, 0) {
         @Override
@@ -64,62 +66,70 @@ public class View implements ActionListener, PropertyChangeListener {
     private JLabel status = new JLabel("  Getting game data...");
     private JRadioButton[] sortButtons = new JRadioButton[sortingNames.length];
     private JRadioButton[] countButtons = new JRadioButton[gameCounts.length];
- 
-    //background work: first the saved games load, then every game is updated
+
+    // background work: first the saved games load, then every game is updated
     private SwingWorker<ArrayList<RobloxGame>, Void> worker;
     private SwingWorker<Void, Void> updateWorker;
     private RobloxDataRetriever retriever;
- 
-    //every game, the games currently in the table, and the games in the same order as the table rows
+
+    // every game, the games currently in the table, and the games in the same order
+    // as the table rows
     private ArrayList<RobloxGame> allGames = new ArrayList<>();
     private ArrayList<RobloxGame> games = new ArrayList<>();
     private ArrayList<RobloxGame> rowGames = new ArrayList<>();
     private boolean descending = true;
- 
-    //right side of the window: the clicked game's details and its history graph
+
+    private ArrayList<RobloxGame> pendingGames = new ArrayList<>();
+
+    // keeps track of if background update is still running
+    private boolean updateInProgress = true;
+
+    // right side of the window: the clicked game's details and its history graph
     private JTextArea detailsArea = new JTextArea();
     private HistoricalGraphPanel graphPanel = new HistoricalGraphPanel();
- 
-    // ===================================================== CONSTRUCTOR =====================================================
- 
+
+    // ===================================================== CONSTRUCTOR
+    // =====================================================
+
     /**
      * Window shows while game data is loading
      */
     public View() {
- 
+
         orderButton.setEnabled(false);
         orderButton.addActionListener(this);
         searchButton.addActionListener(e -> searchGame());
         searchField.addActionListener(e -> searchGame());
-        //searching waits until the background update has finished
+        // searching waits until the background update has finished
         searchButton.setEnabled(false);
         searchField.setEnabled(false);
         table.setFillsViewportHeight(true);
- 
-        //show the clicked game in the details window and the graph
+
+        // show the clicked game in the details window and the graph
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 showSelectedGame();
             }
         });
- 
+
         // Rank / Name / Value sizes (narrower now that the table shares the window)
         table.getColumnModel().getColumn(0).setPreferredWidth(40);
         table.getColumnModel().getColumn(1).setPreferredWidth(250);
         table.getColumnModel().getColumn(2).setPreferredWidth(120);
- 
-        //search bar: full width across the top, left-aligned to line up with the option rows
+
+        // search bar: full width across the top, left-aligned to line up with the
+        // option rows
         JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         searchPanel.add(new JLabel("Search for a Game by Name:"));
         searchPanel.add(searchField);
         searchPanel.add(searchButton);
- 
-        //sorting options
+
+        // sorting options
         JPanel sortPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         sortPanel.add(new JLabel("Sort By:"));
         ButtonGroup sortGroup = new ButtonGroup();
- 
+
         for (int i = 0; i < sortingNames.length; i++) {
             sortButtons[i] = new JRadioButton(sortingNames[i], i == 0);
             sortButtons[i].setEnabled(false);
@@ -127,12 +137,12 @@ public class View implements ActionListener, PropertyChangeListener {
             sortGroup.add(sortButtons[i]);
             sortPanel.add(sortButtons[i]);
         }
- 
-        //Number of Games Displayed
+
+        // Number of Games Displayed
         JPanel countPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         countPanel.add(new JLabel("Games Displayed"));
         ButtonGroup countGroup = new ButtonGroup();
- 
+
         for (int i = 0; i < gameCounts.length; i++) {
             countButtons[i] = new JRadioButton(String.valueOf(gameCounts[i]), i == 0);
             countButtons[i].setEnabled(false);
@@ -140,22 +150,22 @@ public class View implements ActionListener, PropertyChangeListener {
             countGroup.add(countButtons[i]);
             countPanel.add(countButtons[i]);
         }
- 
-        //order button (wrapped so it keeps its normal size instead of stretching)
+
+        // order button (wrapped so it keeps its normal size instead of stretching)
         JPanel orderPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         orderPanel.add(orderButton);
- 
+
         JPanel choicesPanel = new JPanel(new GridLayout(3, 1));
         choicesPanel.add(sortPanel);
         choicesPanel.add(countPanel);
         choicesPanel.add(orderPanel);
- 
-        //LEFT SIDE: option buttons on top, table below
+
+        // LEFT SIDE: option buttons on top, table below
         JPanel leftPanel = new JPanel(new BorderLayout());
         leftPanel.add(choicesPanel, BorderLayout.NORTH);
         leftPanel.add(new JScrollPane(table), BorderLayout.CENTER);
- 
-        //RIGHT SIDE, TOP: details of the clicked game
+
+        // RIGHT SIDE, TOP: details of the clicked game
         detailsArea.setEditable(false);
         detailsArea.setLineWrap(true);
         detailsArea.setWrapStyleWord(true);
@@ -163,32 +173,32 @@ public class View implements ActionListener, PropertyChangeListener {
         detailsArea.setText("Select a game in the table to see its details and saved history.");
         JScrollPane detailsScroll = new JScrollPane(detailsArea);
         detailsScroll.setBorder(BorderFactory.createTitledBorder("Game Details"));
- 
-        //RIGHT SIDE, BOTTOM: history graph with buttons that switch what is graphed
+
+        // RIGHT SIDE, BOTTOM: history graph with buttons that switch what is graphed
         JButton playersButton = new JButton("Player Count");
         JButton likesButton = new JButton("Likes");
         playersButton.addActionListener(e -> graphPanel.setMetric(HistoricalGraphPanel.Metric.PLAYERS));
         likesButton.addActionListener(e -> graphPanel.setMetric(HistoricalGraphPanel.Metric.LIKES));
- 
+
         JPanel metricPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         metricPanel.add(new JLabel("Graph:"));
         metricPanel.add(playersButton);
         metricPanel.add(likesButton);
- 
+
         JPanel graphContainer = new JPanel(new BorderLayout());
         graphContainer.setBorder(BorderFactory.createTitledBorder("Game History"));
         graphContainer.add(metricPanel, BorderLayout.NORTH);
         graphContainer.add(graphPanel, BorderLayout.CENTER);
- 
-        //the details sit above the graph; the divider between them can be dragged
+
+        // the details sit above the graph; the divider between them can be dragged
         JSplitPane rightSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, detailsScroll, graphContainer);
         rightSplit.setResizeWeight(0.45);
         rightSplit.setDividerLocation(300);
- 
+
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightSplit);
         splitPane.setResizeWeight(0.5);
         splitPane.setDividerLocation(600);
- 
+
         frame.setLayout(new BorderLayout());
         frame.add(searchPanel, BorderLayout.NORTH);
         frame.add(splitPane, BorderLayout.CENTER);
@@ -197,13 +207,13 @@ public class View implements ActionListener, PropertyChangeListener {
         frame.setSize(1200, 800);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
- 
+
         loadGames();
     }
- 
-    // ===================================================== METHODS =============================================================
 
- 
+    // ===================================================== METHODS
+    // =============================================================
+
     /**
      * Retrieves and sorts the saved game data
      */
@@ -211,17 +221,17 @@ public class View implements ActionListener, PropertyChangeListener {
         worker = new SwingWorker<ArrayList<RobloxGame>, Void>() {
             @Override
             protected ArrayList<RobloxGame> doInBackground() throws Exception {
-                //loads the saved collection
+                // loads the saved collection
                 retriever = new RobloxDataRetriever();
                 FileSort sorter = new FileSort();
-                //sort by Player counter
+                // sort by Player counter
                 return sorter.sortByPlayers(retriever.getCollection());
             }
         };
         worker.addPropertyChangeListener(this);
         worker.execute();
     }
- 
+
     /**
      * Updates every game in the background once the saved games are on screen.
      * Searching is turned back on when the update finishes.
@@ -233,31 +243,43 @@ public class View implements ActionListener, PropertyChangeListener {
                 retriever.updateAllGames();
                 return null;
             }
- 
+
             @Override
             protected void done() {
                 try {
                     get();
- 
-                    //show the updated game data
-                    allGames = new ArrayList<>();
-                    for (RobloxGame game : retriever.getCollection()) {
-                        allGames.add(game);
-                    }
-                    refreshTable();
+
                     status.setText("All game data updated!");
-                } catch (InterruptedException | ExecutionException ex) {
+
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    status.setText("Game update was interrupted.");
+
+                } catch (ExecutionException ex) {
                     status.setText("Game update encountered an error.");
-                    JOptionPane.showMessageDialog(frame, "Error updating games: " + ex.getMessage());
+                    Debug.error(ex);
+
                 } finally {
-                    searchButton.setEnabled(true);
-                    searchField.setEnabled(true);
+                    // The update worker has finished, even if it failed.
+                    updateInProgress = false;
+
+                    // Now it is safe to merge and save pending games.
+                    mergePendingGames();
+
+                    allGames = new ArrayList<>();
+
+                    for (RobloxGame robloxGame : retriever.getCollection()) {
+                        allGames.add(robloxGame);
+                    }
+
+                    refreshTable();
                 }
+
             }
         };
         updateWorker.execute();
     }
- 
+
     /**
      * Returns index of selected button in its group
      * 
@@ -272,7 +294,7 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         return 0;
     }
- 
+
     /**
      * Turns buttons on or off
      * 
@@ -286,7 +308,7 @@ public class View implements ActionListener, PropertyChangeListener {
             b.setEnabled(enabled);
         }
     }
- 
+
     /**
      * Shows the details and saved history of the game that was clicked
      * in the table, and graphs its history underneath.
@@ -296,15 +318,16 @@ public class View implements ActionListener, PropertyChangeListener {
         if (row < 0 || row >= rowGames.size()) {
             return;
         }
- 
+
         RobloxGame game = rowGames.get(row);
- 
-        //copy the snapshots so a background update can't change the list while it is being read
+
+        // copy the snapshots so a background update can't change the list while it is
+        // being read
         ArrayList<RobloxDataHistory.Snapshot> snapshots = new ArrayList<>(game.getHistory().getSnapshots());
- 
+
         StringBuilder text = new StringBuilder(game.getInfo());
         text.append("\n\nHistory (").append(snapshots.size()).append(" snapshots):\n");
- 
+
         for (RobloxDataHistory.Snapshot snapshot : snapshots) {
             text.append(snapshot.formattedTime())
                     .append(" | Players: ").append(snapshot.playing())
@@ -313,13 +336,13 @@ public class View implements ActionListener, PropertyChangeListener {
                     .append(" | Rating % ").append(String.format("%.1f", snapshot.likeRatio()))
                     .append("\n");
         }
- 
+
         detailsArea.setText(text.toString());
         detailsArea.setCaretPosition(0);
- 
+
         graphPanel.setGame(game);
     }
- 
+
     /**
      * Returns the number for currently selected sort choices
      * 
@@ -337,13 +360,13 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         return game.calcLikeToDislike(game.getUpVotes(), game.getDownVotes());
     }
- 
+
     /**
      * Returns a copy of the given games sorted from lowest to highest by the
      * selected sort choice. Each game's value is read once before sorting so
      * a background update can't change values in the middle of the sort.
      * 
-     * @param source the games to sort
+     * @param source     the games to sort
      * @param sortChoice the selected sort option
      * @return a sorted copy of the games
      */
@@ -356,7 +379,7 @@ public class View implements ActionListener, PropertyChangeListener {
         sorted.sort(Comparator.comparingDouble(stats::get));
         return sorted;
     }
- 
+
     /**
      * Fills in table using selected sort choice
      * Rank 1 is always highest game in that valute
@@ -372,7 +395,7 @@ public class View implements ActionListener, PropertyChangeListener {
         orderButton.setText(descending ? "Order: High to Low" : "Order: Low to High");
         status.setText("Displaying top " + games.size() + " games by " + sortingNames[sortChoice]);
     }
- 
+
     /**
      * Puts the games in the games list into the table, highest or lowest first
      * depending on the order button.
@@ -395,7 +418,7 @@ public class View implements ActionListener, PropertyChangeListener {
         table.getColumnModel().getColumn(2).setHeaderValue(sortingHeaders[sortChoice]);
         table.getTableHeader().repaint();
     }
- 
+
     private void addRow(int index, int size, int sortChoice) {
         RobloxGame game = games.get(index);
         rowGames.add(game);
@@ -408,35 +431,61 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         model.addRow(new Object[] { rank, game.getName(), value });
     }
- 
+
     /**
-     * Search bar function
+     * Searchs the existing game and Roblox API
      */
     private void searchGame() {
         String query = searchField.getText().trim();
+
         if (query.isEmpty()) {
             JOptionPane.showMessageDialog(frame, "Please enter a game name we can help you search for.");
             return;
         }
+
         searchButton.setEnabled(false);
         searchField.setEnabled(false);
         status.setText("Searching for \"" + query + "\"...");
- 
+
+        // Find existing matches before calling the api
+        ArrayList<RobloxGame> results = new ArrayList<>();
+        HashSet<Long> existingIDs = new HashSet<>();
+
+        for (RobloxGame robloxGame : allGames) {
+            existingIDs.add(robloxGame.getID());
+
+            if (robloxGame.getName().toLowerCase().contains(query.toLowerCase())) {
+                results.add(robloxGame);
+            }
+        }
+
         SwingWorker<ArrayList<RobloxGame>, Void> searchWorker = new SwingWorker<ArrayList<RobloxGame>, Void>() {
             @Override
             protected ArrayList<RobloxGame> doInBackground() throws Exception {
-                return retriever.searchAndAddGames(query);
+                return retriever.searchNewGames(query, existingIDs);
             }
- 
+
             @Override
             protected void done() {
                 try {
-                    ArrayList<RobloxGame> results = get();
+                    ArrayList<RobloxGame> newGames = get();
+
+                    // keep newly discovered games pending
+                    for (RobloxGame robloxGame : newGames) {
+                        pendingGames.add(robloxGame);
+                        results.add(robloxGame);
+                    }
+
                     if (results.isEmpty()) {
                         status.setText("No games found for \"" + query + "\".");
                     } else {
                         showSearchResults(results, query);
                     }
+
+                    if (!updateInProgress) {
+                        mergePendingGames();
+                    }
+
                 } catch (Exception ex) {
                     status.setText("Search failed");
                     JOptionPane.showMessageDialog(frame, "Search failed: " + ex.getMessage());
@@ -448,7 +497,32 @@ public class View implements ActionListener, PropertyChangeListener {
         };
         searchWorker.execute();
     }
- 
+
+    private void mergePendingGames() {
+        boolean addedGames = false;
+
+        for (RobloxGame robloxGame : pendingGames) {
+
+            // check to prevent duplicates form background updates
+            if (retriever.getCollection().findByID(robloxGame.getID()) == null) {
+                retriever.getCollection().addGame(robloxGame);
+                addedGames = true;
+            }
+        }
+
+        if (addedGames) {
+
+            try {
+                retriever.getCollection().save("robloxGames.dat");
+            } catch (IOException ex) {
+                ex.printStackTrace();
+                JOptionPane.showMessageDialog(frame, "Could not save the updtated game collection" + ex.getMessage());
+            }
+
+        }
+        pendingGames.clear();
+    }
+
     /**
      * Order Button functions
      */
@@ -459,7 +533,7 @@ public class View implements ActionListener, PropertyChangeListener {
         }
         refreshTable();
     }
- 
+
     /**
      * Fills table after the saved games load, then starts the background update.
      * Enables buttons
@@ -470,18 +544,21 @@ public class View implements ActionListener, PropertyChangeListener {
                 || evt.getNewValue() != SwingWorker.StateValue.DONE) {
             return;
         }
- 
-        //the saved collection has finished loading
+
+        // the saved collection has finished loading
         if (evt.getSource() == worker) {
             try {
                 allGames = worker.get();
- 
-                //show the saved games immediately
+
+                // show the saved games immediately
                 refreshTable();
                 orderButton.setEnabled(true);
                 setOptionsEnabled(true);
- 
-                //then update every game in the background
+
+                searchButton.setEnabled(true);
+                searchField.setEnabled(true);
+
+                // then update every game in the background
                 startUpdate();
             } catch (InterruptedException | ExecutionException ex) {
                 status.setText("Could not load saved game data.");
@@ -489,34 +566,33 @@ public class View implements ActionListener, PropertyChangeListener {
             }
         }
     }
- 
+
     /**
      * Replaces the table's contents with the games found by a search.
      * 
      * @param results the games found by the search
-     * @param query the text that was searched for
+     * @param query   the text that was searched for
      */
     private void showSearchResults(ArrayList<RobloxGame> results, String query) {
         int sortChoice = selectedIndex(sortButtons);
- 
-        //make newly found games part of the ranked list too
+
+        // make newly found games part of the ranked list too
         for (RobloxGame game : results) {
             if (!allGames.contains(game)) {
                 allGames.add(game);
             }
         }
- 
+
         games = sortedByStat(results, sortChoice);
         fillTable(sortChoice);
- 
+
         status.setText("Found " + games.size() + " game(s) for \"" + query
                 + "\" - pick any sort option to return to the rankings");
- 
-        //a single result is shown in the details window right away
+
+        // a single result is shown in the details window right away
         if (games.size() == 1) {
             table.setRowSelectionInterval(0, 0);
         }
     }
- 
+
 }
- 

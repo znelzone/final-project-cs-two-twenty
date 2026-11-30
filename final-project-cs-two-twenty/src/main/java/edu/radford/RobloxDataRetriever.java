@@ -495,7 +495,7 @@ public class RobloxDataRetriever{
                 // of times we recieve 429 rather than printing each individual 429 print.
                 incrementNumOfTooManyRequests();
                 if (attempt < MAXATTEMPTS){
-                    System.out.println("Rate limited. Retrying attempt " + (attempt + 1) + " of " + MAXATTEMPTS);
+                    Debug.println("Rate limited. Retrying attempt " + (attempt + 1) + " of " + MAXATTEMPTS);
                     //call threads sleep method; and then increment exponentially the wait time
                     Thread.sleep(waitMs);
                     waitMs *= 2;
@@ -645,7 +645,6 @@ public class RobloxDataRetriever{
 
                 }
             }
-            ourCollection.save("robloxGames.dat");
             Debug.println("Finished player count batch ending at game " + end);
             
             if(end < gameList.size()){
@@ -740,8 +739,6 @@ public class RobloxDataRetriever{
                     }
                 }
             }
-
-            ourCollection.save("robloxGames.dat");
             Debug.println("Finished likes batch ending at game " + end);
 
             //pause between batches so Roblox doesn't rate limit us (no need to wait after the last one)
@@ -759,32 +756,32 @@ public class RobloxDataRetriever{
 
 
     public void updateAllGames() throws Exception {
-        System.out.println("==================================");
-        System.out.println("Starting roblox game data update...");
-        System.out.println("==================================");
+        Debug.println("==================================");
+        Debug.println("Starting roblox game data update...");
+        Debug.println("==================================");
 
-        System.out.println("[1/4] Searching for new games...");
+        Debug.println("[1/4] Searching for new games...");
         addRandomGames();
-        System.out.println("[1/4] Finished searching for new games.");
+        Debug.println("[1/4] Finished searching for new games.");
 
-        System.out.println("[2/4] Updating player counts...");
+        Debug.println("[2/4] Updating player counts...");
         updateGameData();
-        System.out.println("[2/4] Finished updating player counts.");
+        Debug.println("[2/4] Finished updating player counts.");
 
-        System.out.println("[3/4] Updating likes and dislikes...");
+        Debug.println("[3/4] Updating likes and dislikes...");
         updateGameDataLikes();
-        System.out.println("[3/4] Finished updating likes and dislikes.");
+        Debug.println("[3/4] Finished updating likes and dislikes.");
 
-        System.out.println("[4/4] Recording game history...");
+        Debug.println("[4/4] Recording game history...");
         recordHistory();
-        System.out.println("[4/4] Finished recording history.");
+        Debug.println("[4/4] Finished recording history.");
 
         ourCollection.save("robloxGames.dat");
 
-        System.out.println("==================================");
-        System.out.println("UPDATE COMPLETE!");
-        System.out.println("Total games: " + ourCollection.getNumberOfGames());
-        System.out.println("==================================");
+        Debug.println("==================================");
+        Debug.println("UPDATE COMPLETE!");
+        Debug.println("Total games: " + ourCollection.getNumberOfGames());
+        Debug.println("==================================");
     }
 
     //lets RobloxGameCollection be read by other classes
@@ -800,9 +797,8 @@ public class RobloxDataRetriever{
      * @throws Exception if request fails
      * @since 11-29-2026
      */
-    public ArrayList<RobloxGame> searchAndAddGames(String query) throws Exception{
+    public ArrayList<RobloxGame> searchNewGames(String query, HashSet<Long> existingIDs) throws Exception{
 
-        ArrayList<RobloxGame> found = new ArrayList<>();
         ArrayList<RobloxGame> newGames = new ArrayList<>();
         HashSet<Long> seenIDs = new HashSet<>();
 
@@ -816,10 +812,7 @@ public class RobloxDataRetriever{
                 continue;
             }
 
-            RobloxGame existing = ourCollection.findByID(id);
-            if( existing != null){
-                found.add(existing);
-            } else {
+            if(!existingIDs.contains(id)){
                 newGames.add(candidate);
             }
         }
@@ -829,18 +822,13 @@ public class RobloxDataRetriever{
             updateGameData(newGames);
             updateGameDataLikes(newGames);
 
-            for (RobloxGame game : newGames){
-                //formatted time is only set when Roblox actually returned data for the game
-                if (game.getFormattedTime() != null){
-                    game.recordSnapshot();
-                    ourCollection.addGame(game);
-                    found.add(game);
-                }
+            newGames.removeIf(game -> game.getFormattedTime() == null);
+            
+            for (RobloxGame robloxGame : newGames){
+                robloxGame.recordSnapshot();
             }
-
-            ourCollection.save("robloxGames.dat");
         }
-        return found;
+        return newGames;
     }
 
 }
