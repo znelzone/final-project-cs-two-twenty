@@ -1,3 +1,27 @@
+//============================== CITATIONS ======================================
+
+/*
+
+Jradio buttons utilized in View for the sorting of various kinds of information pertaining to our RobloxGames Collection.
+[11] “JRadioButton (Java Platform SE 8 ),” docs.oracle.com. https://docs.oracle.com/javase/8/docs/api/javax/swing/JRadioButton.html (accessed Nov. 27, 2026).
+
+Swingworker used extensively in View.
+[12] “SwingWorker (Java Platform SE 8 ),” Oracle.com, Dec. 04, 2024. https://docs.oracle.com/javase/8/docs/api/javax/swing/SwingWorker.html (accessed Nov. 10, 2026).
+
+JTable was used to display game rankings, search results, and statistics in View.
+[13] “JTable (Java Platform SE 8 ),” docs.oracle.com. https://docs.oracle.com/javase/8/docs/api/javax/swing/JTable.html (accessed Nov. 23, 2026).
+
+Comparator used to do comparisons between the games for various stats. sortedByStat() method utilized comparator in view.
+[14] Oracle, “Comparator (Java Platform SE 8 ),” Oracle.com, Sept. 11, 2019. https://docs.oracle.com/javase/8/docs/api/java/util/Comparator.html (accessed Nov. 27, 2026).
+
+SortbyStat() method uses a HashMap to cache each game's calculated stats.
+[15] Oracle, “HashMap (Java Platform SE 8 ),” Oracle.com, Sept. 11, 2019. https://docs.oracle.com/javase/8/docs/api/java/util/HashMap.html (accessed Nov. 29, 2026).
+
+*/
+
+
+//============================== CODE ===========================================
+
 package edu.radford;
 
 import java.awt.BorderLayout;
@@ -28,7 +52,6 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.BorderFactory;
 import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
-import javax.swing.Timer;
 import java.util.HashMap;
 import java.util.HashSet;
 
@@ -88,11 +111,12 @@ public class View implements ActionListener, PropertyChangeListener {
     private JTextArea detailsArea = new JTextArea();
     private HistoricalGraphPanel graphPanel = new HistoricalGraphPanel();
 
-    // ===================================================== CONSTRUCTOR
-    // =====================================================
+    // ===================================================== CONSTRUCTOR =====================================================
 
     /**
      * Window shows while game data is loading
+     * 
+     * @since 11-25-2026
      */
     public View() {
 
@@ -211,11 +235,12 @@ public class View implements ActionListener, PropertyChangeListener {
         loadGames();
     }
 
-    // ===================================================== METHODS
-    // =============================================================
+    // ===================================================== METHODS =============================================================
 
     /**
      * Retrieves and sorts the saved game data
+     * 
+     * @since 11-27-2026
      */
     private void loadGames() {
         worker = new SwingWorker<ArrayList<RobloxGame>, Void>() {
@@ -235,6 +260,8 @@ public class View implements ActionListener, PropertyChangeListener {
     /**
      * Updates every game in the background once the saved games are on screen.
      * Searching is turned back on when the update finishes.
+     * 
+     * @since 11-27-2026
      */
     private void startUpdate() {
         updateWorker = new SwingWorker<Void, Void>() {
@@ -283,8 +310,9 @@ public class View implements ActionListener, PropertyChangeListener {
     /**
      * Returns index of selected button in its group
      * 
-     * @param buttons
-     * @return
+     * @param buttons the button whos index is to be returned
+     * @return the index of the button having been selected
+     * @since 11-27-2026
      */
     private int selectedIndex(JRadioButton[] buttons) {
         for (int i = 0; i < buttons.length; i++) {
@@ -299,6 +327,7 @@ public class View implements ActionListener, PropertyChangeListener {
      * Turns buttons on or off
      * 
      * @param enabled
+     * @since 11-27-2026
      */
     private void setOptionsEnabled(boolean enabled) {
         for (JRadioButton b : sortButtons) {
@@ -312,6 +341,8 @@ public class View implements ActionListener, PropertyChangeListener {
     /**
      * Shows the details and saved history of the game that was clicked
      * in the table, and graphs its history underneath.
+     * 
+     * @since 11-27-2026
      */
     private void showSelectedGame() {
         int row = table.getSelectedRow();
@@ -349,6 +380,7 @@ public class View implements ActionListener, PropertyChangeListener {
      * @param game
      * @param sortChoice
      * @return
+     * @since 11-27-2026
      */
     private double statOf(RobloxGame game, int sortChoice) {
         if (sortChoice == 0) {
@@ -369,6 +401,7 @@ public class View implements ActionListener, PropertyChangeListener {
      * @param source     the games to sort
      * @param sortChoice the selected sort option
      * @return a sorted copy of the games
+     * @since 11-27-2026
      */
     private ArrayList<RobloxGame> sortedByStat(ArrayList<RobloxGame> source, int sortChoice) {
         HashMap<RobloxGame, Double> stats = new HashMap<>();
@@ -384,6 +417,8 @@ public class View implements ActionListener, PropertyChangeListener {
      * Fills in table using selected sort choice
      * Rank 1 is always highest game in that valute
      * Runs when a new buttons is clicked or order button is clicked
+     * 
+     * @since 11-27-2026
      */
     private void refreshTable() {
         int sortChoice = selectedIndex(sortButtons);
@@ -401,6 +436,7 @@ public class View implements ActionListener, PropertyChangeListener {
      * depending on the order button.
      * 
      * @param sortChoice the selected sort option
+     * @since 11-27-2026
      */
     private void fillTable(int sortChoice) {
         model.setRowCount(0);
@@ -419,6 +455,14 @@ public class View implements ActionListener, PropertyChangeListener {
         table.getTableHeader().repaint();
     }
 
+    /**
+     * adds an individual robloxgames info to the table.
+     * 
+     * @param index     the games index in the sorted games list
+     * @param size      the total number of games being displayed
+     * @param sortChoice teh selected statistice used for ranking
+     * @since 11-27-2026
+     */
     private void addRow(int index, int size, int sortChoice) {
         RobloxGame game = games.get(index);
         rowGames.add(game);
@@ -433,7 +477,11 @@ public class View implements ActionListener, PropertyChangeListener {
     }
 
     /**
-     * Searchs the existing game and Roblox API
+     * Searchs the existing game and Roblox API for games matching
+     * the users search request. New games are added to a pending
+     * games list while the background search is progressing.
+     * 
+     * @since 11-27-2026
      */
     private void searchGame() {
         String query = searchField.getText().trim();
@@ -498,6 +546,11 @@ public class View implements ActionListener, PropertyChangeListener {
         searchWorker.execute();
     }
 
+    /**
+     * Merges new games into the saved games collection.
+     * 
+     * @since 11-27-2026
+     */
     private void mergePendingGames() {
         boolean addedGames = false;
 
@@ -524,7 +577,10 @@ public class View implements ActionListener, PropertyChangeListener {
     }
 
     /**
-     * Order Button functions
+     * Handles the case where a user has interacted with a button.
+     * 
+     * @param e the action caused by a button interaction
+     * @since 11-27-2026
      */
     @Override
     public void actionPerformed(ActionEvent e) {
@@ -535,8 +591,10 @@ public class View implements ActionListener, PropertyChangeListener {
     }
 
     /**
-     * Fills table after the saved games load, then starts the background update.
-     * Enables buttons
+     * Listens for changes in the background events.
+     * 
+     * @param evt the property change event generated by swingworker
+     * @since 11-27-2026
      */
     @Override
     public void propertyChange(PropertyChangeEvent evt) {
@@ -568,10 +626,11 @@ public class View implements ActionListener, PropertyChangeListener {
     }
 
     /**
-     * Replaces the table's contents with the games found by a search.
+     * Displays the results of a game search in a table.
      * 
      * @param results the games found by the search
-     * @param query   the text that was searched for
+     * @param query   text entered by user
+     * @since 11-29-2026
      */
     private void showSearchResults(ArrayList<RobloxGame> results, String query) {
         int sortChoice = selectedIndex(sortButtons);

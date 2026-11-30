@@ -32,9 +32,27 @@ The RobloxGame Class utilizes the ofPattern() method from the DateTimeFormatter 
 as a String representation of the time of record.
 [8] “DateTimeFormatter (Java Platform SE 8 ),” docs.oracle.com. https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html (accessed Nov. 26, 2026).
 
-[9] record class
+Java's Oracle Documentaion for the record class. Used to make snapshots of previous games data / statistics.
+[9] “Record Classes,” Oracle Help Center, 2021. https://docs.oracle.com/en/java/javase/17/language/records.html (accessed Nov. 26, 2026).
 
-https://docs.oracle.com/en/java/javase/17/language/records.html#GUID-6699E26F-4A9B-4393-A08B-1E47D4B2D263
+Lambda Expression used in RobloxDataRetriever searchNewGames() and in the View Class under the view() constructor.
+[10] Oracle, “Lambda Expressions (the JavaTM Tutorials > Learning the Java Language > Classes and Objects),” Oracle.com, 2019. 
+https://docs.oracle.com/javase/tutorial/java/javaOO/lambdaexpressions.html (accessed Nov. 28, 2026).
+
+Jradio buttons utilized in View for the sorting of various kinds of information pertaining to our RobloxGames Collection.
+[11] “JRadioButton (Java Platform SE 8 ),” docs.oracle.com. https://docs.oracle.com/javase/8/docs/api/javax/swing/JRadioButton.html (accessed Nov. 27, 2026).
+
+Swingworker used extensively in View.
+[12] “SwingWorker (Java Platform SE 8 ),” Oracle.com, Dec. 04, 2024. https://docs.oracle.com/javase/8/docs/api/javax/swing/SwingWorker.html (accessed Nov. 10, 2026).
+
+JTable was used to display game rankings, search results, and statistics in View.
+[13] “JTable (Java Platform SE 8 ),” docs.oracle.com. https://docs.oracle.com/javase/8/docs/api/javax/swing/JTable.html (accessed Nov. 23, 2026).
+
+Comparator used to do comparisons between the games for various stats. sortedByStat() method utilized comparator in view.
+[14] Oracle, “Comparator (Java Platform SE 8 ),” Oracle.com, Sept. 11, 2019. https://docs.oracle.com/javase/8/docs/api/java/util/Comparator.html (accessed Nov. 27, 2026).
+
+SortbyStat() method uses a HashMap to cache each game's calculated stats.
+[15] Oracle, “HashMap (Java Platform SE 8 ),” Oracle.com, Sept. 11, 2019. https://docs.oracle.com/javase/8/docs/api/java/util/HashMap.html (accessed Nov. 29, 2026).
 
 */
 

@@ -6,6 +6,14 @@ Therefor we utilized the Thread.Sleep() method and exponentially grew the wait t
 
 Java's Oracle Documentation for Thread's: In this instance we utilized Threads sleep() method to exponentially grow the wait time in ms for our individual call attemtpts.
 [6] “Thread (Java Platform SE 8 ),” docs.oracle.com. https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.html (accessed Nov. 25, 2026).
+
+Java's Oracle Documentaion for the record class. Used to make snapshots of previous games data / statistics.
+[9] “Record Classes,” Oracle Help Center, 2021. https://docs.oracle.com/en/java/javase/17/language/records.html (accessed Nov. 26, 2026).
+
+Lambda Expression used in RobloxDataRetriever searchNewGames() and in the View Class under the view() constructor.
+[10] Oracle, “Lambda Expressions (the JavaTM Tutorials > Learning the Java Language > Classes and Objects),” Oracle.com, 2019. 
+https://docs.oracle.com/javase/tutorial/java/javaOO/lambdaexpressions.html (accessed Nov. 28, 2026).
+
 */
 
 //============================= IMPORTS AND PACKAGES ====================
@@ -466,7 +474,7 @@ public class RobloxDataRetriever{
     public String getData(String url) throws Exception {
         
         int MAXATTEMPTS = 4;
-        long waitMs = 1000;
+        long waitMs = 800;
 
         for (int attempt = 1; attempt <= MAXATTEMPTS; attempt++){
 
@@ -660,6 +668,7 @@ public class RobloxDataRetriever{
      * Updates the data of the games in ourCollection as a whole.
      * 
      * @throws Exception
+     * @since 11-28-2026
      */
     public void updateGameData() throws Exception{
         ArrayList<RobloxGame> gameList = new ArrayList<RobloxGame>();
@@ -754,7 +763,14 @@ public class RobloxDataRetriever{
 
 
 
-
+    /**
+     * Calls multiple other methods consolidating them into one singular method call.
+     * Methods called under this call include: addRandomGames(), updateGameData(),
+     * updateGameDataLikes(), recordHistory(), save().
+     * 
+     * @throws Exception
+     * @since 11-28-2026
+     */
     public void updateAllGames() throws Exception {
         Debug.println("==================================");
         Debug.println("Starting roblox game data update...");
@@ -785,6 +801,13 @@ public class RobloxDataRetriever{
     }
 
     //lets RobloxGameCollection be read by other classes
+
+    /**
+     * Returns ourCollection when called.
+     * 
+     * @return RobloxGameCollection ourCollection when called
+     * @since 11-29-2026
+     */
     public RobloxGameCollection getCollection() {
         return ourCollection;
     }
